@@ -248,5 +248,10 @@ class TestOps:
         body = client.get("/healthz").json()
         assert body["status"] == "ok"
 
+    def test_engine_info_describes_the_browser_backend(self, client):
+        body = client.get("/api/engine").json()
+        assert body["backend"] == "browser"
+        assert body["sends_audio"] is False
+
     def test_openapi_schema_builds(self, client):
         assert client.get("/openapi.json").status_code == 200

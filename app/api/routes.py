@@ -4,16 +4,40 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.schemas import (
+    EngineInfo,
     TranscriptCreate,
     TranscriptPage,
     TranscriptRead,
     TranscriptStats,
     TranscriptUpdate,
 )
+from app.core.config import Settings, get_settings
 from app.db import crud
 from app.db.session import get_db
 
 router = APIRouter(prefix="/api")
+
+
+@router.get("/engine", response_model=EngineInfo, tags=["engine"])
+def engine_info(settings: Settings = Depends(get_settings)) -> EngineInfo:
+    """Tell the client which transcription backend is live.
+
+    The browser checks this on load to decide whether to run recognition itself
+    and send text, or capture PCM and send audio frames.
+    """
+    if settings.stt_backend == "whisper":
+        return EngineInfo(
+            backend="whisper",
+            sends_audio=True,
+            sample_rate=settings.audio_sample_rate,
+            chunk_seconds=settings.whisper_chunk_seconds,
+            model=settings.whisper_model,
+        )
+    return EngineInfo(
+        backend="browser",
+        sends_audio=False,
+        sample_rate=settings.audio_sample_rate,
+    )
 
 
 @router.get("/transcripts", response_model=TranscriptPage, tags=["transcripts"])
