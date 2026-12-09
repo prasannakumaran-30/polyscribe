@@ -24,6 +24,29 @@ class Settings(BaseSettings):
     # `pytest` and a first local run work without standing up a database.
     database_url: str = "sqlite+pysqlite:///./polyscribe.db"
 
+    # Which transcription engine the server advertises to the client.
+    #
+    #   browser - recognition happens in the browser via the Web Speech API and
+    #             the server persists the text it is handed. No model to host,
+    #             genuinely real-time, and what the public demo runs on.
+    #   whisper - the browser streams raw audio and the server transcribes it
+    #             with a locally hosted Whisper model. Fully open source, and
+    #             the reason the audio frames in the socket protocol exist.
+    stt_backend: Literal["browser", "whisper"] = "browser"
+
+    # Whisper settings, ignored unless stt_backend == "whisper".
+    whisper_model: str = "small"
+    whisper_device: str = "cpu"
+    whisper_compute_type: str = "int8"
+
+    # How much audio to buffer before handing a chunk to Whisper. Shorter is
+    # more responsive but gives the model less context to work with; around two
+    # seconds is the usual compromise.
+    whisper_chunk_seconds: float = 2.0
+
+    # Audio the browser is asked to capture. Whisper expects 16 kHz mono.
+    audio_sample_rate: int = 16000
+
     # Longest single transcript the API will accept, in characters.
     max_transcript_chars: int = 20000
 

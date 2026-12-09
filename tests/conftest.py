@@ -15,6 +15,7 @@ import pytest
 # import time from whatever the environment says.
 _TMP = tempfile.mkdtemp(prefix="polyscribe-tests-")
 os.environ.setdefault("DATABASE_URL", f"sqlite+pysqlite:///{_TMP}/test.db")
+os.environ.setdefault("STT_BACKEND", "browser")
 
 from fastapi.testclient import TestClient  # noqa: E402
 

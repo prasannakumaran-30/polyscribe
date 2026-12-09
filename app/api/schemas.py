@@ -100,3 +100,14 @@ class TranscriptStats(BaseModel):
     total_words: int
     sessions: int
     by_language: dict[str, int]
+
+
+class EngineInfo(BaseModel):
+    """What the client needs to know before it opens a socket: which backend is
+    running, and therefore whether it should send text or audio."""
+
+    backend: str
+    sends_audio: bool
+    sample_rate: int
+    chunk_seconds: float | None = None
+    model: str | None = None

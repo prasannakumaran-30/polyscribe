@@ -44,3 +44,16 @@ class TestCorsOrigins:
 
     def test_empty_entries_are_dropped(self):
         assert Settings(cors_origins="https://a.com,,").cors_origin_list == ["https://a.com"]
+
+
+class TestBackendSelection:
+    def test_default_backend_is_the_browser(self):
+        assert Settings().stt_backend == "browser"
+
+    def test_whisper_is_accepted(self):
+        assert Settings(stt_backend="whisper").stt_backend == "whisper"
+
+    def test_an_unknown_backend_is_rejected_at_startup(self):
+        """Better a clear failure on boot than a socket that never transcribes."""
+        with pytest.raises(ValueError):
+            Settings(stt_backend="telepathy")
