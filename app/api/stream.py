@@ -27,6 +27,7 @@ import uuid
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.api.schemas import TranscriptRead
+from app.core.translit import segment as split_runs
 from app.db import crud
 from app.db.session import SessionLocal
 from app.stt import Segment, get_backend
@@ -81,8 +82,17 @@ async def transcribe(websocket: WebSocket) -> None:
         nonlocal saved
         for segment in segments:
             if not segment.is_final:
+                # Interim text is coloured by the same analysis as a stored
+                # row, so a phrase does not change colour the moment it is
+                # committed.
                 await websocket.send_text(
-                    json.dumps({"type": "interim", "text": segment.text})
+                    json.dumps(
+                        {
+                            "type": "interim",
+                            "text": segment.text,
+                            "segments": split_runs(segment.text),
+                        }
+                    )
                 )
                 continue
             row = _persist(

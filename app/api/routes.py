@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas import (
     EngineInfo,
+    TextAnalysis,
+    TextRun,
     TranscriptCreate,
     TranscriptPage,
     TranscriptRead,
@@ -37,6 +39,26 @@ def engine_info(settings: Settings = Depends(get_settings)) -> EngineInfo:
         backend="browser",
         sends_audio=False,
         sample_rate=settings.audio_sample_rate,
+    )
+
+
+@router.get("/analyse", response_model=TextAnalysis, tags=["engine"])
+def analyse(text: str = Query(..., min_length=1, max_length=2000)) -> TextAnalysis:
+    """Label a line without storing it.
+
+    The page uses this for its worked example, so the demonstration runs the
+    same code as the transcripts rather than a second copy of it on the
+    client. Useful on its own for checking how a sentence would be labelled.
+    """
+    from app.core.text import count_words, detect_language
+    from app.core.translit import borrowing_share, segment
+
+    return TextAnalysis(
+        text=text,
+        language=detect_language(text),
+        word_count=count_words(text),
+        borrowing_share=round(borrowing_share(text), 4),
+        segments=[TextRun(**run) for run in segment(text)],
     )
 
 

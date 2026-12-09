@@ -65,6 +65,12 @@ def script_profile(text: str) -> dict[str, float]:
     return {script: n / total for script, n in counts.items()}
 
 
+#: A line needs at least this share of its words to be Devanagari-written
+#: English before the line is called code-mixed on that basis. One borrowed
+#: noun in a Hindi sentence is ordinary Hindi, not a language switch.
+_MIN_BORROWING_SHARE = 0.25
+
+
 def detect_language(text: str, fallback: str = "und") -> str:
     """Label a transcript by the scripts it actually contains.
 
@@ -89,4 +95,15 @@ def detect_language(text: str, fallback: str = "und") -> str:
 
     if len(present) >= 2:
         return "mixed"
+
+    # A single script does not settle it. Chrome's hi-IN recogniser writes
+    # English in Devanagari, so a speaker who switched language mid-sentence
+    # produces a line that looks monolingual to a character count. Ask the
+    # transliteration heuristic before concluding it is not code-mixed.
+    if present[0] == "devanagari":
+        from app.core.translit import borrowing_share
+
+        if borrowing_share(text) >= _MIN_BORROWING_SHARE:
+            return "mixed"
+
     return present[0]

@@ -1,8 +1,8 @@
 """Request and response shapes for the HTTP API."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from app.core.config import get_settings
 
@@ -70,6 +70,22 @@ class TranscriptUpdate(BaseModel):
         return cleaned
 
 
+class TextRun(BaseModel):
+    """One stretch of a transcript that reads as a single script."""
+
+    text: str
+    kind: str = Field(
+        description=(
+            "devanagari, latin, english-in-devanagari, another script name, "
+            "or plain for anything with no letters in it"
+        )
+    )
+    english: str | None = Field(
+        default=None,
+        description="For a borrowing, the English word it appears to be.",
+    )
+
+
 class TranscriptRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -83,6 +99,37 @@ class TranscriptRead(BaseModel):
     word_count: int
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def segments(self) -> list[TextRun]:
+        """The line split into runs the client can colour.
+
+        Derived on read rather than stored. The client could split on Unicode
+        blocks itself, and did, but it cannot know that "वांट" is the English
+        *want* without shipping the lexicon too — and two copies of a lexicon
+        drift. The server decides; the client draws.
+        """
+        from app.core.translit import segment
+
+        return [TextRun(**run) for run in segment(self.text)]
+
+    @field_validator("created_at", "updated_at")
+    @classmethod
+    def always_aware(cls, value: datetime) -> datetime:
+        """Guarantee the timestamp leaves here carrying its offset.
+
+        Timestamps are written in UTC, but SQLite has no timezone type and
+        hands them back naive. Serialised without an offset, a browser reads
+        them as local time, so every row in the dashboard showed the wrong
+        hour — by five and a half hours in India, by nothing at all in London,
+        which is exactly the kind of bug that survives review.
+
+        Postgres returns them aware already and is left alone.
+        """
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
 
 
 class TranscriptPage(BaseModel):
@@ -111,3 +158,15 @@ class EngineInfo(BaseModel):
     sample_rate: int
     chunk_seconds: float | None = None
     model: str | None = None
+
+
+class TextAnalysis(BaseModel):
+    """What the server makes of a line, without storing it."""
+
+    text: str
+    language: str
+    word_count: int
+    borrowing_share: float = Field(
+        description="Share of words that look like English written in Devanagari."
+    )
+    segments: list[TextRun]
