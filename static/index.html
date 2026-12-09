@@ -4,30 +4,130 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PolyScribe — speech to text that keeps both languages</title>
-<meta name="description" content="Real-time transcription for speech that mixes Hindi and English, with a searchable transcript history.">
+<meta name="description" content="Real-time transcription for speech that mixes Hindi and English, with a searchable, editable transcript history.">
+<meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Hindi:ital@0;1&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Hindi:ital@0;1&family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 
-<header class="masthead">
-  <h1 class="wordmark">PolyScribe</h1>
-  <div class="engine" id="engine-badge">
-    <span class="engine-dot" data-state="unknown"></span>
-    <span id="engine-label">checking engine</span>
+<!-- The opening curtain. Removed from the DOM once it has lifted. -->
+<div class="loader" id="loader">
+  <div class="loader-mark">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="mark"><path d="M4 7h16M4 12h10M4 17h13"/></svg>
+    <span>PolyScribe</span>
   </div>
-</header>
+  <div class="loader-track"><span class="loader-fill" id="loader-fill"></span></div>
+  <button type="button" class="loader-skip" id="loader-skip">Skip</button>
+</div>
 
 <main>
 
-  <!-- The stage. The transcript is the hero: it is the only thing on the page
-       set large, and it is where the two scripts show themselves. -->
-  <section class="stage" aria-label="Live transcription">
+<!-- ─────────────────────────────── hero ─────────────────────────────── -->
+<section class="hero dark" id="top">
 
-    <div class="transcript" id="transcript" aria-live="polite" aria-atomic="false">
-      <p class="prompt" id="prompt">Press record and say something in Hindi, English, or both at once.</p>
+  <!-- Parallax plate: a drifting field of code-mixed phrases, which says more
+       about this product than a stock photograph would. -->
+  <div class="plate" aria-hidden="true">
+    <div class="plate-layer" data-parallax="0.18"><span>मुझे कल morning एक meeting schedule करनी है</span></div>
+    <div class="plate-layer" data-parallax="-0.26"><span>please send the invoice before Friday</span></div>
+    <div class="plate-layer" data-parallax="0.32"><span>आज बहुत traffic था office पहुँचने में देर हो गई</span></div>
+    <div class="plate-layer" data-parallax="-0.14"><span>ठीक है I will update the ticket और team को बता देता हूँ</span></div>
+    <div class="plate-layer" data-parallax="0.24"><span>नया feature test करना बाकी है</span></div>
+  </div>
+
+  <header class="masthead">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="mark"><path d="M4 7h16M4 12h10M4 17h13"/></svg>
+      <span>PolyScribe</span>
+    </a>
+    <nav class="masthead-nav" aria-label="Sections">
+      <a href="#reading">How it reads</a>
+      <a href="#pipeline">How it works</a>
+      <a href="#studio">Try it</a>
+    </nav>
+    <div class="masthead-right">
+      <a class="pill pill-ghost" href="#studio">Start recording</a>
+    </div>
+  </header>
+
+  <div class="hero-body">
+    <!-- The headline is the demo: a real code-mixed sentence, coloured by the
+         same rule the transcripts use. -->
+    <h1 class="hero-title" id="hero-title" data-reveal="lines" data-stagger="130" data-duration="1100">
+      <span class="line"><span class="s-devanagari">आधा हिंदी,</span></span>
+      <span class="line"><span class="s-latin">half English,</span></span>
+      <span class="line"><span class="s-devanagari">एक</span> <span class="s-latin">transcript</span>.</span>
+    </h1>
+  </div>
+
+  <div class="hero-foot">
+    <p class="lede" data-reveal="words" data-stagger="22" data-delay="620" data-duration="700" data-ease="quart">
+      Most transcription picks one language and transliterates the rest. This one
+      writes down what you actually said, labels which scripts it found, and keeps
+      every line searchable.
+    </p>
+    <div class="hero-meta">
+      <span class="chip" id="engine-chip">
+        <span class="chip-dot" data-state="unknown"></span>
+        <span id="engine-label">checking engine</span>
+      </span>
+      <a class="scroll-cue" href="#reading">
+        <span>Scroll</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ────────────────────────── how it reads ──────────────────────────── -->
+<section class="reading" id="reading">
+  <div class="ghost" aria-hidden="true">
+    <div class="ghost-row"><span data-ghost data-parallax-x="-3">Two</span><span data-ghost data-parallax-x="3">scripts</span></div>
+    <div class="ghost-row"><span data-ghost class="ghost-ink" data-parallax-x="-2">One</span><span data-ghost data-parallax-x="4">sentence</span></div>
+  </div>
+
+  <div class="reading-grid">
+    <div class="reading-intro" data-inview>
+      <p class="eyebrow">The idea</p>
+      <h2 class="h-display" data-reveal="lines" data-stagger="110">
+        <span class="line">Colour follows</span>
+        <span class="line">the script</span>
+      </h2>
+      <p class="body">
+        Every character is checked against its Unicode block. Devanagari is drawn
+        warm, Latin cool, so a line that switches language shows it before you
+        read a word of it. A line only counts as code-mixed when two scripts each
+        carry at least an eighth of its letters, which stops one borrowed word
+        relabelling a whole Hindi sentence.
+      </p>
+    </div>
+
+    <figure class="specimen" data-inview data-delay="120">
+      <div class="specimen-line" id="specimen"></div>
+      <figcaption>
+        <span class="key"><i class="sw sw-deva"></i>Devanagari</span>
+        <span class="key"><i class="sw sw-latin"></i>Latin</span>
+        <span class="specimen-label" id="specimen-label">code-mixed</span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ──────────────────────────── the studio ──────────────────────────── -->
+<section class="studio" id="studio">
+  <div class="studio-head">
+    <p class="eyebrow">Live</p>
+    <h2 class="h-display" data-reveal="lines" data-stagger="110">
+      <span class="line">Say something</span>
+    </h2>
+  </div>
+
+  <div class="stage" data-inview>
+    <div class="transcript" id="transcript" aria-live="polite">
+      <p class="prompt" id="prompt">Press record and speak in Hindi, English, or both at once.</p>
       <div class="lines" id="lines"></div>
       <div class="interim" id="interim" hidden></div>
     </div>
@@ -35,51 +135,39 @@
     <div class="controls">
       <button class="record" id="record" type="button" aria-pressed="false">
         <span class="record-ring" aria-hidden="true"></span>
+        <span class="record-dot" aria-hidden="true"></span>
         <span class="record-label" id="record-label">Record</span>
       </button>
 
-      <div class="meter" aria-hidden="true">
-        <canvas id="meter-canvas" height="48"></canvas>
-      </div>
+      <div class="meter"><canvas id="meter-canvas"></canvas></div>
 
-      <div class="stage-settings">
-        <label class="field">
-          <span>Listening for</span>
-          <select id="language">
-            <option value="hi-IN" selected>Hindi with English (hi-IN)</option>
-            <option value="en-IN">English, Indian (en-IN)</option>
-            <option value="en-US">English, US (en-US)</option>
-            <option value="kn-IN">Kannada (kn-IN)</option>
-            <option value="ta-IN">Tamil (ta-IN)</option>
-            <option value="mr-IN">Marathi (mr-IN)</option>
-            <option value="bn-IN">Bengali (bn-IN)</option>
-          </select>
-        </label>
-      </div>
+      <label class="field field-inline">
+        <span>Listening for</span>
+        <select id="language">
+          <option value="hi-IN" selected>Hindi with English (hi-IN)</option>
+          <option value="en-IN">English, Indian (en-IN)</option>
+          <option value="en-US">English, US (en-US)</option>
+          <option value="kn-IN">Kannada (kn-IN)</option>
+          <option value="ta-IN">Tamil (ta-IN)</option>
+          <option value="mr-IN">Marathi (mr-IN)</option>
+          <option value="bn-IN">Bengali (bn-IN)</option>
+        </select>
+      </label>
     </div>
 
-    <p class="legend">
-      <span class="swatch swatch-deva"></span>Devanagari
-      <span class="swatch swatch-latin"></span>Latin
-      <span class="legend-note">Colour follows the script, so a code-mixed line shows both.</span>
-    </p>
-
     <div class="notice" id="notice" hidden></div>
-  </section>
+  </div>
 
-  <!-- The history. Quiet by design: rows with a script bar in the gutter, no
-       card shadows, no decoration that does not carry information. -->
-  <section class="history" aria-label="Transcript history">
-
+  <div class="history" id="history">
     <div class="history-head">
-      <h2>History</h2>
+      <h3>History</h3>
       <div class="history-tools">
-        <label class="field search">
-          <span class="visually-hidden">Search transcripts</span>
+        <label class="field">
+          <span class="sr-only">Search transcripts</span>
           <input type="search" id="search" placeholder="Search transcripts" autocomplete="off">
         </label>
         <label class="field">
-          <span class="visually-hidden">Sort by</span>
+          <span class="sr-only">Sort by</span>
           <select id="sort">
             <option value="created_at:desc" selected>Newest first</option>
             <option value="created_at:asc">Oldest first</option>
@@ -90,28 +178,125 @@
       </div>
     </div>
 
-    <dl class="totals" id="totals">
-      <div><dt>Lines</dt><dd id="stat-lines">—</dd></div>
-      <div><dt>Words</dt><dd id="stat-words">—</dd></div>
-      <div><dt>Sittings</dt><dd id="stat-sessions">—</dd></div>
-      <div><dt>Code-mixed</dt><dd id="stat-mixed">—</dd></div>
-    </dl>
-
     <ul class="rows" id="rows"></ul>
-
     <p class="empty" id="empty" hidden>Nothing recorded yet. The first line you speak lands here.</p>
 
     <div class="pager" id="pager" hidden>
-      <button type="button" id="prev">Previous</button>
+      <button type="button" id="prev" class="pager-btn">Previous</button>
       <span id="range"></span>
-      <button type="button" id="next">Next</button>
+      <button type="button" id="next" class="pager-btn">Next</button>
     </div>
-  </section>
-</main>
+  </div>
+</section>
 
-<footer class="footer">
-  <p>Transcripts are stored in Postgres and editable above. The API is documented at <a href="/docs">/docs</a>.</p>
+<!-- ───────────────────────────── numbers ────────────────────────────── -->
+<section class="numbers dark">
+  <div class="numbers-head">
+    <p class="eyebrow">From your database</p>
+    <h2 class="h-display" data-reveal="lines" data-stagger="110">
+      <span class="line">What you have</span>
+      <span class="line">said so far</span>
+    </h2>
+  </div>
+  <dl class="stat-grid">
+    <div class="stat" data-inview data-delay="0"><dt>Lines</dt><dd id="stat-lines">—</dd></div>
+    <div class="stat" data-inview data-delay="110"><dt>Words</dt><dd id="stat-words">—</dd></div>
+    <div class="stat" data-inview data-delay="220"><dt>Sittings</dt><dd id="stat-sessions">—</dd></div>
+    <div class="stat" data-inview data-delay="330"><dt>Code-mixed</dt><dd id="stat-mixed">—</dd></div>
+  </dl>
+</section>
+
+<!-- ──────────────────────────── pipeline ────────────────────────────── -->
+<section class="pipeline" id="pipeline">
+  <div class="pipeline-head">
+    <p class="eyebrow">How it works</p>
+    <h2 class="h-display" data-reveal="lines" data-stagger="110">
+      <span class="line">Microphone</span>
+      <span class="line">to row</span>
+    </h2>
+  </div>
+
+  <ol class="steps">
+    <li class="step" data-inview data-delay="0">
+      <span class="step-n">01</span>
+      <div>
+        <h3>Capture</h3>
+        <p>The browser opens the microphone. Which way the audio travels depends on
+           the backend: recognised text for the Web Speech API, or 16-bit PCM through
+           an AudioWorklet when a self-hosted Whisper model is running.</p>
+      </div>
+    </li>
+    <li class="step" data-inview data-delay="110">
+      <span class="step-n">02</span>
+      <div>
+        <h3>Recognise</h3>
+        <p>Interim results stream back as the engine revises its guess. They are shown
+           live and never stored. A final result means the engine has committed.</p>
+      </div>
+    </li>
+    <li class="step" data-inview data-delay="220">
+      <span class="step-n">03</span>
+      <div>
+        <h3>Label</h3>
+        <p>The server counts characters per Unicode block to work out which scripts the
+           line actually contains, and records the locale the engine was listening with
+           as a separate fact.</p>
+      </div>
+    </li>
+    <li class="step" data-inview data-delay="330">
+      <span class="step-n">04</span>
+      <div>
+        <h3>Store</h3>
+        <p>The line becomes a row in Postgres, grouped with the rest of its sitting, and
+           appears in the history above — searchable, editable, deletable.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ───────────────────────────── footer ─────────────────────────────── -->
+<footer class="footer dark" id="contact">
+  <div class="footer-top">
+    <div>
+      <p class="eyebrow">Two engines</p>
+      <p class="h-display footer-claim" data-reveal="lines" data-stagger="110">
+        <span class="line">Hosted or</span>
+        <span class="line">self-hosted.</span>
+      </p>
+    </div>
+    <a class="pill pill-light" href="#studio">Start recording</a>
+  </div>
+
+  <div class="footer-cols">
+    <div class="footer-brand">
+      <span class="brand">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="mark"><path d="M4 7h16M4 12h10M4 17h13"/></svg>
+        <span>PolyScribe</span>
+      </span>
+      <p>Real-time speech to text for people who do not speak one language at a time.
+         FastAPI, SQLAlchemy and Postgres, with no front-end build step.</p>
+    </div>
+    <nav aria-label="Engines">
+      <h4>Engines</h4>
+      <ul>
+        <li><span class="dotted">Browser</span> Web Speech API, nothing to host</li>
+        <li><span class="dotted">Whisper</span> self-hosted, nothing leaves the server</li>
+      </ul>
+    </nav>
+    <nav aria-label="Reference">
+      <h4>Reference</h4>
+      <ul>
+        <li><a href="/docs">API documentation</a></li>
+        <li><a href="/healthz">Health check</a></li>
+        <li><a href="/api/engine">Engine in use</a></li>
+      </ul>
+    </nav>
+  </div>
+
+  <p class="footer-bar">Built as a take-home assignment. Transcripts are stored in your own database.</p>
 </footer>
+
+</main>
 
 <template id="row-template">
   <li class="row">
@@ -119,21 +304,18 @@
     <div class="row-body">
       <p class="row-text"></p>
       <textarea class="row-edit" hidden rows="2" aria-label="Edit transcript"></textarea>
-      <p class="row-meta">
-        <time></time>
-        <span class="row-lang"></span>
-        <span class="row-words"></span>
-      </p>
+      <p class="row-meta"><time></time><span class="row-lang"></span><span class="row-words"></span></p>
     </div>
     <div class="row-actions">
-      <button type="button" class="act-edit">Edit</button>
-      <button type="button" class="act-save" hidden>Save changes</button>
-      <button type="button" class="act-cancel" hidden>Cancel</button>
-      <button type="button" class="act-delete" aria-label="Delete transcript">Delete</button>
+      <button type="button" class="act act-edit">Edit</button>
+      <button type="button" class="act act-save" hidden>Save changes</button>
+      <button type="button" class="act act-cancel" hidden>Cancel</button>
+      <button type="button" class="act act-delete">Delete</button>
     </div>
   </li>
 </template>
 
+<script src="/static/motion.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
