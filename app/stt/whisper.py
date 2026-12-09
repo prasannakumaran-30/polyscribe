@@ -151,10 +151,24 @@ class WhisperSession(TranscriptionSession):
         # other connection in the process.
         return await asyncio.to_thread(self._transcribe_blocking, pcm16)
 
-    def _transcribe_blocking(self, pcm16: bytes) -> str:
-        import numpy as np
+    @staticmethod
+    def _as_model_audio(pcm16: bytes):
+        """Convert PCM to whatever the model wants, preferring a numpy array.
 
-        audio = np.asarray(to_float32_list(pcm16), dtype=np.float32)
+        faster-whisper depends on numpy, so any installation that can really
+        transcribe has it. The fallback exists for the tests, which drive this
+        class against a stub model and should not have to install a numerical
+        stack to check that buffering and segmentation behave.
+        """
+        samples = to_float32_list(pcm16)
+        try:
+            import numpy as np
+        except ImportError:
+            return samples
+        return np.asarray(samples, dtype=np.float32)
+
+    def _transcribe_blocking(self, pcm16: bytes) -> str:
+        audio = self._as_model_audio(pcm16)
         try:
             segments, _info = self._model.transcribe(
                 audio,

@@ -14,7 +14,7 @@ Built for the Procucev Full Stack Generative AI Engineer assignment.
 |---|---|
 | **Live demo** | _add the deployed URL here_ |
 | **Stack** | Python 3.13, FastAPI, SQLAlchemy 2, Postgres, vanilla JS |
-| **Tests** | 123, `pytest` |
+| **Tests** | 125, `pytest` |
 
 ---
 
@@ -195,8 +195,8 @@ matter what the code does.
 
 ## Tests
 
-123 tests, no network and no database server required — they run against a
-temporary SQLite file.
+125 tests, no network and no database server required — they run against a
+temporary SQLite file, and need nothing from `requirements-whisper.txt`.
 
 ```
 tests/test_text.py             script detection and word counting
@@ -207,11 +207,13 @@ tests/test_audio.py            PCM maths
 tests/test_whisper_session.py  buffering and segmentation, with a stub model
 ```
 
-Two bugs the suite caught while this was being built, both worth keeping tests
-for: a client disconnect was reported as a message rather than an exception, so
-the tail-commit never ran and the last phrase was lost; and the Whisper
-session's interim path decoded buffers of pure silence, which makes Whisper
-invent words.
+Three bugs the suite caught, all worth keeping tests for. A client disconnect
+was reported as a message rather than an exception, so the tail-commit never
+ran and the last phrase was lost. The Whisper session's interim path decoded
+buffers of pure silence, which makes Whisper invent words. And the suite itself
+needed numpy, which is an optional dependency — it passed on a machine that
+happened to have it and failed on a clean checkout, which is the sort of thing
+only a second machine ever tells you.
 
 ## What is not here
 
