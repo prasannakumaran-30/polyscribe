@@ -1,0 +1,508 @@
+/* PolyScribe
+ *
+ * The one idea this design spends itself on: script identity is colour.
+ * Devanagari runs warm, Latin runs cool, and a code-mixed sentence therefore
+ * alternates temperature as you read it. Every other surface stays quiet so
+ * that the transcript is the only loud thing on the page.
+ *
+ * Type is Tiro Devanagari Hindi for transcripts — its Latin and Devanagari are
+ * drawn as companions, so a mixed line sits on one baseline without the clash
+ * you get from bolting a Devanagari fallback onto a Latin grotesque. UI chrome
+ * is Instrument Sans.
+ */
+
+:root {
+  --deep: #122220;
+  --surface: #1b2f2c;
+  --raised: #27403c;
+  --line: #2f4a45;
+
+  --text: #e8edea;
+  --muted: #8ca39e;
+  --faint: #5f7a74;
+
+  --latin: #7fc8e8;
+  --deva: #f2b45c;
+  --other: #b79ce4;
+  --danger: #e4725b;
+
+  --measure: 40rem;
+  --radius: 3px;
+
+  --ui: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --script: "Tiro Devanagari Hindi", Georgia, serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--deep);
+  color: var(--text);
+  font-family: var(--ui);
+  font-size: 16px;
+  line-height: 1.5;
+  font-feature-settings: "kern";
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A faint vertical seam at the measure's edge: the only ornament, and it marks
+   where the transcript's line length ends rather than decorating. */
+main {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 0 1.5rem 4rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- masthead ---------- */
+
+.masthead {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 1.75rem 1.5rem 1.25rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.wordmark {
+  font-family: var(--script);
+  font-size: 1.4rem;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+
+.engine {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.engine-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex: none;
+}
+.engine-dot[data-state="ready"]  { background: #6fcf97; }
+.engine-dot[data-state="live"]   { background: var(--deva); }
+.engine-dot[data-state="broken"] { background: var(--danger); }
+
+/* ---------- the stage ---------- */
+
+.stage {
+  border-top: 1px solid var(--line);
+  padding-top: 2rem;
+}
+
+/* Text sits at the bottom of the stage and grows upward, the way a terminal
+   does, so a new line always appears in the same place: just above the
+   controls, where the eye already is. */
+.transcript {
+  min-height: 7rem;
+  /* Capped so a long sitting does not walk the controls down the page. With
+     flex-end, older lines slide off the top, which is what a terminal does. */
+  max-height: 15rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  font-family: var(--script);
+  font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.25rem);
+  line-height: 1.55;
+  max-width: var(--measure);
+}
+
+.prompt {
+  margin: 0;
+  color: var(--faint);
+  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+  line-height: 1.5;
+  max-width: 28ch;
+}
+
+.lines p {
+  margin: 0 0 0.45em;
+}
+
+/* Interim text is the engine still deciding. Dimmer, with a caret that holds
+   the place where the next word will land. */
+.interim {
+  color: var(--muted);
+  opacity: 0.8;
+}
+.interim::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 0.12em;
+  background: var(--deva);
+  vertical-align: text-bottom;
+  animation: blink 1.1s steps(2, start) infinite;
+}
+
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Per-script colour. The whole design turns on these three rules. */
+.s-devanagari { color: var(--deva); }
+.s-latin      { color: var(--latin); }
+.s-other      { color: var(--other); }
+.s-plain      { color: var(--text); }
+
+/* ---------- controls ---------- */
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  margin: 1.75rem 0 0.9rem;
+  flex-wrap: wrap;
+}
+
+.record {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 5.5rem; height: 5.5rem;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--ui);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.record:hover:not(:disabled) { background: var(--raised); }
+.record:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.record-label { position: relative; z-index: 1; }
+
+/* While recording the ring pulses outward — motion that answers the user's
+   action and reports a state that is otherwise invisible. */
+.record-ring {
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+}
+
+.record[aria-pressed="true"] {
+  border-color: var(--deva);
+  background: var(--raised);
+}
+.record[aria-pressed="true"] .record-ring {
+  border-color: var(--deva);
+  animation: pulse 1.8s ease-out infinite;
+}
+
+@keyframes pulse {
+  from { transform: scale(1);    opacity: 0.85; }
+  to   { transform: scale(1.28); opacity: 0; }
+}
+
+.meter {
+  flex: 1 1 18rem;
+  min-width: 9rem;
+  max-width: 28rem;
+  height: 48px;
+}
+.meter canvas { width: 100%; height: 100%; display: block; }
+
+.stage-settings {
+  flex: none;
+  margin-left: auto;
+}
+
+.field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.field select,
+.field input {
+  font-family: var(--ui);
+  font-size: 0.875rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.65rem;
+  min-width: 11rem;
+}
+
+.field input::placeholder { color: var(--faint); }
+
+:is(button, select, input, textarea, a):focus-visible {
+  outline: 2px solid var(--latin);
+  outline-offset: 2px;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin: 0.5rem 0 0;
+}
+
+.swatch {
+  width: 0.7rem; height: 0.7rem;
+  border-radius: 2px;
+  display: inline-block;
+}
+.swatch-deva  { background: var(--deva); }
+.swatch-latin { background: var(--latin); margin-left: 0.75rem; }
+.legend-note { color: var(--faint); margin-left: 0.4rem; }
+
+.notice {
+  margin: 1.25rem 0 0;
+  padding: 0.75rem 0.9rem;
+  border-left: 2px solid var(--danger);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9375rem;
+  max-width: 44rem;
+}
+.notice[data-kind="info"] { border-left-color: var(--latin); }
+
+/* ---------- history ---------- */
+
+.history {
+  margin-top: 3rem;
+  border-top: 1px solid var(--line);
+  padding-top: 2rem;
+}
+
+.history-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  flex-wrap: wrap;
+}
+
+.history-head h2 {
+  font-family: var(--script);
+  font-size: 1.5rem;
+  font-weight: 400;
+  margin: 0;
+}
+
+.history-tools {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.totals {
+  display: flex;
+  gap: 2.5rem;
+  flex-wrap: wrap;
+  margin: 1.5rem 0 0.5rem;
+}
+.totals div { margin: 0; }
+.totals dt {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin: 0 0 0.15rem;
+}
+.totals dd {
+  margin: 0;
+  font-family: var(--script);
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+.rows {
+  list-style: none;
+  margin: 1.5rem 0 0;
+  padding: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 3px 1fr auto;
+  gap: 0 1.1rem;
+  align-items: start;
+  padding: 1.1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The gutter bar carries the row's script make-up: one colour for a single
+   script, a split for a code-mixed line. It is the history's only colour. */
+.bar {
+  align-self: stretch;
+  border-radius: 2px;
+  background: var(--faint);
+  min-height: 1.5rem;
+}
+
+.row-body { min-width: 0; }
+
+.row-text {
+  font-family: var(--script);
+  font-size: 1.125rem;
+  line-height: 1.5;
+  margin: 0 0 0.35rem;
+  overflow-wrap: break-word;
+}
+
+.row-edit {
+  width: 100%;
+  font-family: var(--script);
+  font-size: 1.125rem;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.65rem;
+  margin: 0 0 0.4rem;
+  resize: vertical;
+}
+
+.row-meta {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin: 0;
+}
+
+.row-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.row-actions button {
+  font-family: var(--ui);
+  font-size: 0.8125rem;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 0.3rem 0.55rem;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+.row-actions button:hover { color: var(--text); border-color: var(--line); }
+.act-delete:hover { color: var(--danger); border-color: var(--danger); }
+.act-save { color: var(--text); border-color: var(--line); }
+
+.row[data-pending="true"] { opacity: 0.5; pointer-events: none; }
+
+/* A line that has just arrived from the microphone gets a brief wash so the eye
+   can find it. Reports a change, rather than decorating the list. */
+@keyframes land {
+  from { background: rgba(242, 180, 92, 0.11); }
+  to   { background: transparent; }
+}
+.row[data-new="true"] { animation: land 1.4s ease-out; }
+
+.empty {
+  color: var(--faint);
+  font-size: 1rem;
+  margin: 2rem 0;
+  max-width: 34ch;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.pager button {
+  font-family: var(--ui);
+  font-size: 0.875rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+}
+.pager button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.footer {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 0.8125rem;
+}
+.footer a { color: var(--muted); }
+
+/* ---------- small screens ---------- */
+
+@media (max-width: 34rem) {
+  main, .masthead, .footer { padding-left: 1.25rem; padding-right: 1.25rem; }
+
+  .transcript { min-height: 5rem; max-height: 11rem; }
+  .controls { gap: 0.9rem 1rem; margin-top: 1.25rem; }
+  .record { width: 4.5rem; height: 4.5rem; font-size: 0.75rem; }
+
+  /* Beside the button rather than on a row of its own, where a lone trace
+     reads as a stray divider. */
+  .meter { flex: 1 1 7rem; min-width: 6rem; max-width: none; height: 34px; }
+
+  .stage-settings { flex: 1 1 100%; margin-left: 0; }
+  .field { width: 100%; }
+  .field select, .field input { min-width: 0; width: 100%; }
+
+  .history-tools { flex: 1 1 100%; gap: 0.75rem; }
+  .history-tools .field { flex: 1 1 100%; }
+
+  .row {
+    grid-template-columns: 3px 1fr;
+    gap: 0 0.9rem;
+  }
+  .row-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+    margin-top: 0.5rem;
+  }
+  .totals { gap: 1.25rem 1.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
