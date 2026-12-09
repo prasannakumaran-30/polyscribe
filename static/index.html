@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PolyScribe — speech to text that keeps both languages</title>
+<meta name="description" content="Real-time transcription for speech that mixes Hindi and English, with a searchable transcript history.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Hindi:ital@0;1&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+
+<header class="masthead">
+  <h1 class="wordmark">PolyScribe</h1>
+  <div class="engine" id="engine-badge">
+    <span class="engine-dot" data-state="unknown"></span>
+    <span id="engine-label">checking engine</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- The stage. The transcript is the hero: it is the only thing on the page
+       set large, and it is where the two scripts show themselves. -->
+  <section class="stage" aria-label="Live transcription">
+
+    <div class="transcript" id="transcript" aria-live="polite" aria-atomic="false">
+      <p class="prompt" id="prompt">Press record and say something in Hindi, English, or both at once.</p>
+      <div class="lines" id="lines"></div>
+      <div class="interim" id="interim" hidden></div>
+    </div>
+
+    <div class="controls">
+      <button class="record" id="record" type="button" aria-pressed="false">
+        <span class="record-ring" aria-hidden="true"></span>
+        <span class="record-label" id="record-label">Record</span>
+      </button>
+
+      <div class="meter" aria-hidden="true">
+        <canvas id="meter-canvas" height="48"></canvas>
+      </div>
+
+      <div class="stage-settings">
+        <label class="field">
+          <span>Listening for</span>
+          <select id="language">
+            <option value="hi-IN" selected>Hindi with English (hi-IN)</option>
+            <option value="en-IN">English, Indian (en-IN)</option>
+            <option value="en-US">English, US (en-US)</option>
+            <option value="kn-IN">Kannada (kn-IN)</option>
+            <option value="ta-IN">Tamil (ta-IN)</option>
+            <option value="mr-IN">Marathi (mr-IN)</option>
+            <option value="bn-IN">Bengali (bn-IN)</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <p class="legend">
+      <span class="swatch swatch-deva"></span>Devanagari
+      <span class="swatch swatch-latin"></span>Latin
+      <span class="legend-note">Colour follows the script, so a code-mixed line shows both.</span>
+    </p>
+
+    <div class="notice" id="notice" hidden></div>
+  </section>
+
+  <!-- The history. Quiet by design: rows with a script bar in the gutter, no
+       card shadows, no decoration that does not carry information. -->
+  <section class="history" aria-label="Transcript history">
+
+    <div class="history-head">
+      <h2>History</h2>
+      <div class="history-tools">
+        <label class="field search">
+          <span class="visually-hidden">Search transcripts</span>
+          <input type="search" id="search" placeholder="Search transcripts" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="visually-hidden">Sort by</span>
+          <select id="sort">
+            <option value="created_at:desc" selected>Newest first</option>
+            <option value="created_at:asc">Oldest first</option>
+            <option value="word_count:desc">Longest first</option>
+            <option value="word_count:asc">Shortest first</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <dl class="totals" id="totals">
+      <div><dt>Lines</dt><dd id="stat-lines">—</dd></div>
+      <div><dt>Words</dt><dd id="stat-words">—</dd></div>
+      <div><dt>Sittings</dt><dd id="stat-sessions">—</dd></div>
+      <div><dt>Code-mixed</dt><dd id="stat-mixed">—</dd></div>
+    </dl>
+
+    <ul class="rows" id="rows"></ul>
+
+    <p class="empty" id="empty" hidden>Nothing recorded yet. The first line you speak lands here.</p>
+
+    <div class="pager" id="pager" hidden>
+      <button type="button" id="prev">Previous</button>
+      <span id="range"></span>
+      <button type="button" id="next">Next</button>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>Transcripts are stored in Postgres and editable above. The API is documented at <a href="/docs">/docs</a>.</p>
+</footer>
+
+<template id="row-template">
+  <li class="row">
+    <span class="bar" aria-hidden="true"></span>
+    <div class="row-body">
+      <p class="row-text"></p>
+      <textarea class="row-edit" hidden rows="2" aria-label="Edit transcript"></textarea>
+      <p class="row-meta">
+        <time></time>
+        <span class="row-lang"></span>
+        <span class="row-words"></span>
+      </p>
+    </div>
+    <div class="row-actions">
+      <button type="button" class="act-edit">Edit</button>
+      <button type="button" class="act-save" hidden>Save changes</button>
+      <button type="button" class="act-cancel" hidden>Cancel</button>
+      <button type="button" class="act-delete" aria-label="Delete transcript">Delete</button>
+    </div>
+  </li>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
