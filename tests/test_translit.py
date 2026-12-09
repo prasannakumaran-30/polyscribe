@@ -47,6 +47,12 @@ BORROWINGS = {
     "नेटवर्क": "network", "पासवर्ड": "password", "कंप्यूटर": "computer",
     "लैपटॉप": "laptop", "मैनेजर": "manager", "क्लाइंट": "client",
     "शेड्यूल": "schedule", "डिलीवरी": "delivery", "कस्टमर": "customer",
+    # Inflected forms, which a speaker uses as readily as the base word.
+    "वांटेड": "wanted", "टेस्टेड": "tested", "वर्किंग": "working",
+    "मीटिंग्स": "meetings", "अपडेटेड": "updated", "कॉलिंग": "calling",
+    # /z/ written as ज, which the skeleton reads as j and never meets the s
+    # of the English spelling.
+    "रिजल्ट": "result", "यूजर": "user",
 }
 
 
@@ -150,9 +156,10 @@ class TestMeasuredRates:
         rate = len(hits) / len(set(HINDI_VOCABULARY))
         assert rate < 0.02, f"false positives: {hits}"
 
-    def test_recall_stays_above_ninety_percent(self):
-        found = [t for t in BORROWINGS if english_in_devanagari(t)]
-        assert len(found) / len(BORROWINGS) > 0.90
+    def test_recall_stays_above_ninety_five_percent(self):
+        missed = [t for t in BORROWINGS if not english_in_devanagari(t)]
+        found = len(BORROWINGS) - len(missed)
+        assert found / len(BORROWINGS) > 0.95, f"missed: {missed}"
 
 
 class TestClassifyToken:
@@ -239,3 +246,41 @@ class TestDetectLanguageWithBorrowings:
 
     def test_plain_english_stays_latin(self):
         assert detect_language("please send the invoice before Friday") == "latin"
+
+
+class TestInflections:
+    """Generated rather than enumerated, which is cheap but needs guarding."""
+
+    def test_an_inflected_borrowing_is_found(self):
+        assert english_in_devanagari("वांटेड") == "wanted"
+
+    def test_a_plural_is_found(self):
+        assert english_in_devanagari("मीटिंग्स") == "meetings"
+
+    def test_a_participle_is_found(self):
+        assert english_in_devanagari("वर्किंग") == "working"
+
+    @pytest.mark.parametrize("hindi", ["रंग", "ठंडा"])
+    def test_invented_forms_do_not_collide_with_hindi(self, hindi):
+        """Inflecting function words produced *thened* and *oring*, and
+        inflecting nouns produced *yearing* and *erroring*. Invented words are
+        all cost and no recall, and each of these collided with real Hindi."""
+        assert english_in_devanagari(hindi) is None
+
+
+class TestCodeMixedThreshold:
+    """A share alone is wrong in both directions, so the rule needs a count."""
+
+    def test_one_borrowing_in_a_short_sentence_is_not_a_switch(self):
+        assert detect_language("मुझे फाइल चाहिए") == "devanagari"
+
+    def test_several_borrowings_in_a_long_sentence_is_a_switch(self):
+        text = (
+            "ही सो ई जस्ट वांटेड टू नो था मैं क्या कर रहा हूं मुझे देखना "
+            "चाहता हूं कि वह मेरे से क्या हो सकता है और भी की रिजल्ट कैसे आएगा"
+        )
+        assert detect_language(text) == "mixed"
+
+    def test_a_wall_of_hindi_stays_hindi(self):
+        text = " ".join(["मैं कल सुबह बाजार जाऊंगा और सब्जी खरीदूंगा"] * 3)
+        assert detect_language(text) == "devanagari"

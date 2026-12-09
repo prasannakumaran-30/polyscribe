@@ -65,10 +65,13 @@ def script_profile(text: str) -> dict[str, float]:
     return {script: n / total for script, n in counts.items()}
 
 
-#: A line needs at least this share of its words to be Devanagari-written
-#: English before the line is called code-mixed on that basis. One borrowed
-#: noun in a Hindi sentence is ordinary Hindi, not a language switch.
-_MIN_BORROWING_SHARE = 0.25
+#: Before a line is called code-mixed on the strength of transliterated
+#: English, it needs both of these. A share alone is wrong in both directions:
+#: a single borrowed noun in a short Hindi sentence clears any share worth
+#: setting, while a genuine switch inside a long sentence — "he so I just
+#: wanted to know" followed by thirty words of Hindi — clears none of them.
+_MIN_BORROWING_SHARE = 0.15
+_MIN_BORROWING_COUNT = 2
 
 
 def detect_language(text: str, fallback: str = "und") -> str:
@@ -101,9 +104,12 @@ def detect_language(text: str, fallback: str = "und") -> str:
     # produces a line that looks monolingual to a character count. Ask the
     # transliteration heuristic before concluding it is not code-mixed.
     if present[0] == "devanagari":
-        from app.core.translit import borrowing_share
+        from app.core.translit import borrowing_count, borrowing_share
 
-        if borrowing_share(text) >= _MIN_BORROWING_SHARE:
+        if (
+            borrowing_count(text) >= _MIN_BORROWING_COUNT
+            and borrowing_share(text) >= _MIN_BORROWING_SHARE
+        ):
             return "mixed"
 
     return present[0]
