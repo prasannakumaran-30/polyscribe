@@ -1,0 +1,31 @@
+# Render blueprint. Point Render at this repository and it will read this file.
+#
+# The database is deliberately not declared here. Render's free Postgres expires
+# after a month, which is a poor fit for something meant to stay reachable, so
+# DATABASE_URL is left to be filled in with a connection string from whichever
+# Postgres you use. Neon's free tier does not expire and works unchanged.
+
+services:
+  - type: web
+    name: polyscribe
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      # Paste the Postgres connection string here in the Render dashboard.
+      # postgres://, postgresql:// and postgresql+psycopg:// are all accepted.
+      - key: DATABASE_URL
+        sync: false
+
+      # "browser" needs no model and no API key, and is what the public demo
+      # runs on. "whisper" needs the optional dependencies and far more memory
+      # than the free plan provides.
+      - key: STT_BACKEND
+        value: browser
+
+      # The page and the API are served from the same origin, so no cross-origin
+      # access is needed. Narrow this further if you front it with another host.
+      - key: CORS_ORIGINS
+        value: "*"
