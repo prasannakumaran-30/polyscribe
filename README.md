@@ -113,8 +113,32 @@ app/
   stt/browser.py     client-side recognition
   stt/whisper.py     server-side recognition
   stt/audio.py       PCM helpers, standard library only
-static/              the single-page front end
+static/
+  index.html         landing page and the working app, one document
+  motion.js          adaptive rem grid, springs, reveals, parallax, loader
+  app.js             transcription, script colouring, the history dashboard
+  app.css            everything visual
 ```
+
+### The front end has no dependencies
+
+No build step, no framework, no bundler, nothing from a CDN but two webfonts.
+That is a deliberate constraint rather than a shortcut: a reviewer can open
+`static/` and read the whole thing, and the deploy is a `COPY` in the
+Dockerfile.
+
+The page opens on a landing section and scrolls into the working transcriber,
+so the first thing you see is what the product is for. The oversized headline
+is a real code-mixed sentence coloured by the same rule the transcripts use —
+the feature demonstrating itself rather than being described.
+
+Two decisions worth defending. There is no smooth-scroll library: hijacking the
+wheel to animate the page fights trackpad inertia, keyboard paging and screen
+readers, and a dependency is a poor trade for it, so anchors use CSS
+`scroll-behavior` and springs are kept for hover and parallax where continuous
+control actually earns them. And the numbers band reads from
+`/api/transcripts/stats` rather than carrying invented figures, so what it
+shows is whatever is in your database.
 
 ### Two columns for language, not one
 

@@ -1,22 +1,21 @@
 /* PolyScribe front end.
  *
- * Three jobs:
- *   1. Capture speech and turn it into live text, by whichever route the server
- *      says it supports (recognition in the browser, or audio streamed to a
- *      server-side Whisper model).
- *   2. Colour text by script, so a code-mixed line shows its mixing.
- *   3. Run the transcript history: search, sort, page, edit, delete.
+ *   1. capture speech and turn it into live text, by whichever route the
+ *      server says it supports
+ *   2. colour text by script, so a code-mixed line shows its mixing
+ *   3. run the transcript history: search, sort, page, edit, delete
+ *
+ * Motion primitives and the adaptive rem grid live in motion.js.
  */
 
 (() => {
   "use strict";
 
-  // ---------------------------------------------------------------- elements
-
+  const { Spring, onTick, hoverSpring, canHover } = window.Motion;
   const el = (id) => document.getElementById(id);
 
   const ui = {
-    engineDot: document.querySelector(".engine-dot"),
+    chipDot: document.querySelector(".chip-dot"),
     engineLabel: el("engine-label"),
     prompt: el("prompt"),
     lines: el("lines"),
@@ -38,12 +37,14 @@
     statWords: el("stat-words"),
     statSessions: el("stat-sessions"),
     statMixed: el("stat-mixed"),
+    specimen: el("specimen"),
+    specimenLabel: el("specimen-label"),
     rowTemplate: el("row-template"),
   };
 
-  // ------------------------------------------------------------------ script
-  // Mirrors app/core/text.py. Kept in step deliberately: the server owns the
-  // stored label, and this is only for painting what the user is looking at.
+  // ────────────────────────────── script colour ───────────────────────────
+  // Mirrors app/core/text.py. The server owns the stored label; this is only
+  // for painting what the reader is looking at.
 
   const SCRIPTS = [
     ["devanagari", [[0x0900, 0x097f], [0xa8e0, 0xa8ff]]],
@@ -58,18 +59,16 @@
   ];
 
   const WARM = new Set(["devanagari", "kannada", "tamil", "telugu", "bengali", "gurmukhi", "gujarati"]);
+  const MIN_SHARE = 0.12;
 
   function scriptOf(char) {
     const code = char.codePointAt(0);
     for (const [name, ranges] of SCRIPTS) {
-      for (const [low, high] of ranges) {
-        if (code >= low && code <= high) return name;
-      }
+      for (const [low, high] of ranges) if (code >= low && code <= high) return name;
     }
     return null;
   }
 
-  /** CSS class for a script: Devanagari warm, Latin cool, anything else third. */
   function classFor(script) {
     if (script === null) return "s-plain";
     if (script === "devanagari") return "s-devanagari";
@@ -80,9 +79,8 @@
   /**
    * Split text into spans of consecutive same-script characters.
    *
-   * Returns a fragment rather than an HTML string: the text comes from a speech
-   * engine and from the database, and building nodes keeps it text rather than
-   * markup regardless of what is in it.
+   * Builds nodes rather than an HTML string: this text comes from a speech
+   * engine and from the database, so it stays text whatever is in it.
    */
   function paint(text) {
     const fragment = document.createDocumentFragment();
@@ -110,7 +108,6 @@
     return fragment;
   }
 
-  /** Share of each script in a string, for the history's gutter bar. */
   function profile(text) {
     const counts = new Map();
     let total = 0;
@@ -126,23 +123,18 @@
       .sort((a, b) => b[1] - a[1]);
   }
 
-  const COLOURS = {
-    devanagari: "var(--deva)",
-    latin: "var(--latin)",
-  };
-
   function colourFor(script) {
-    if (COLOURS[script]) return COLOURS[script];
+    if (script === "devanagari") return "var(--deva)";
+    if (script === "latin") return "var(--latin)";
     return WARM.has(script) ? "var(--deva)" : "var(--other)";
   }
 
-  /** Paint the gutter bar: solid for one script, split for a mixed line. */
+  /** Solid for one script, split in proportion for a code-mixed line. */
   function barStyle(text) {
-    const shares = profile(text).filter(([, share]) => share >= 0.12);
+    const shares = profile(text).filter(([, share]) => share >= MIN_SHARE);
     if (shares.length === 0) return "var(--faint)";
     if (shares.length === 1) return colourFor(shares[0][0]);
 
-    // Stops proportional to each script's share, so the bar reads as a ratio.
     let position = 0;
     const stops = [];
     for (const [script, share] of shares) {
@@ -154,7 +146,14 @@
     return `linear-gradient(to bottom, ${stops.join(", ")})`;
   }
 
-  // ------------------------------------------------------------------ notices
+  function describeScripts(text) {
+    const shares = profile(text).filter(([, share]) => share >= MIN_SHARE);
+    if (shares.length === 0) return "no letters";
+    if (shares.length >= 2) return "code-mixed";
+    return shares[0][0];
+  }
+
+  // ─────────────────────────────── notices ────────────────────────────────
 
   let noticeTimer = null;
 
@@ -163,11 +162,7 @@
     ui.notice.textContent = message;
     ui.notice.dataset.kind = kind;
     ui.notice.hidden = false;
-    if (!persist) {
-      noticeTimer = setTimeout(() => {
-        ui.notice.hidden = true;
-      }, 7000);
-    }
+    if (!persist) noticeTimer = setTimeout(() => { ui.notice.hidden = true; }, 7000);
   }
 
   function clearNotice() {
@@ -176,13 +171,13 @@
   }
 
   function setEngine(state, label) {
-    ui.engineDot.dataset.state = state;
+    ui.chipDot.dataset.state = state;
     ui.engineLabel.textContent = label;
   }
 
-  // ------------------------------------------------------------------- meter
-  // An amplitude trace. It exists to answer "is this thing hearing me", which
-  // is the first question anyone has when a transcript stays empty.
+  // ──────────────────────────────── meter ─────────────────────────────────
+  // Answers the first question anyone has when a transcript stays empty:
+  // is this thing hearing me.
 
   const meter = {
     ctx: ui.meter.getContext("2d"),
@@ -208,12 +203,10 @@
       this.clear();
     },
 
-    /** Match the canvas to its CSS box, so the height can change with the
-     *  breakpoint without the drawing code knowing about it. */
     size() {
       const ratio = window.devicePixelRatio || 1;
       const width = ui.meter.clientWidth || 300;
-      const height = ui.meter.clientHeight || 48;
+      const height = ui.meter.clientHeight || 44;
       if (
         ui.meter.width !== Math.round(width * ratio) ||
         ui.meter.height !== Math.round(height * ratio)
@@ -225,20 +218,17 @@
       return { width, height };
     },
 
-    /**
-     * Resting state: the same bars the live trace uses, at their minimum.
-     * Drawing a single flat rule here instead would read as a stray hairline
-     * rather than an instrument waiting for sound.
-     */
+    /** At rest, the same bars at their minimum. A flat rule would read as a
+     *  stray hairline rather than an instrument waiting for sound. */
     clear() {
       const { width, height } = this.size();
       this.ctx.clearRect(0, 0, width, height);
-      const bars = Math.max(24, Math.floor(width / 5));
+      const bars = Math.max(20, Math.floor(width / 6));
       const step = width / bars;
       const mid = height / 2;
-      this.ctx.fillStyle = "rgba(140, 163, 158, 0.22)";
+      this.ctx.fillStyle = "rgba(141, 152, 171, 0.3)";
       for (let i = 0; i < bars; i += 1) {
-        this.ctx.fillRect(i * step, mid - 1, Math.max(1.5, step - 1.5), 2);
+        this.ctx.fillRect(i * step, mid - 1, Math.max(1.5, step - 2), 2);
       }
     },
 
@@ -251,7 +241,7 @@
       for (let i = 0; i < this.buffer.length; i += 1) sum += this.buffer[i] ** 2;
       const level = Math.min(1, Math.sqrt(sum / this.buffer.length) * 4.5);
 
-      const bars = Math.max(24, Math.floor(width / 5));
+      const bars = Math.max(20, Math.floor(width / 6));
       this.history.push(level);
       while (this.history.length > bars) this.history.shift();
 
@@ -261,32 +251,19 @@
 
       for (let i = 0; i < this.history.length; i += 1) {
         const value = this.history[i];
-        const bar = Math.max(1, value * (height - 6));
-        const x = i * step;
-        // Quiet frames stay grey; audible ones take the warm accent, so the eye
-        // can see speech against room noise.
-        this.ctx.fillStyle = value > 0.06 ? "rgba(242, 180, 92, 0.85)" : "rgba(140, 163, 158, 0.3)";
-        this.ctx.fillRect(x, mid - bar / 2, Math.max(1.5, step - 1.5), bar);
+        const bar = Math.max(2, value * (height - 6));
+        this.ctx.fillStyle = value > 0.06 ? "#a3510a" : "rgba(141, 152, 171, 0.3)";
+        this.ctx.fillRect(i * step, mid - bar / 2, Math.max(1.5, step - 2), bar);
       }
 
       this.frame = requestAnimationFrame(() => this.draw());
     },
   };
 
-  // -------------------------------------------------------------------- socket
-
-  function socketUrl() {
-    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    return `${scheme}//${location.host}/ws/transcribe`;
-  }
-
-  // -------------------------------------------------------------- live display
+  // ───────────────────────────── live display ─────────────────────────────
 
   const live = {
-    finals: [],
-
     reset() {
-      this.finals = [];
       ui.lines.replaceChildren();
       this.setInterim("");
       ui.prompt.hidden = false;
@@ -297,10 +274,6 @@
       const p = document.createElement("p");
       p.appendChild(paint(text));
       ui.lines.appendChild(p);
-      this.finals.push(text);
-
-      // Keep the stage from growing without limit during a long sitting; the
-      // history below is the permanent record.
       while (ui.lines.childElementCount > 6) ui.lines.removeChild(ui.lines.firstElementChild);
     },
 
@@ -316,7 +289,7 @@
     },
   };
 
-  // ------------------------------------------------------------------ recorder
+  // ──────────────────────────────── recorder ──────────────────────────────
 
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -338,6 +311,11 @@
     registerProcessor('pcm-processor', PCMProcessor);
   `;
 
+  function socketUrl() {
+    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+    return `${scheme}//${location.host}/ws/transcribe`;
+  }
+
   const recorder = {
     engine: null,
     socket: null,
@@ -356,10 +334,9 @@
       return this.engine;
     },
 
-    /** True when this browser can do what the configured backend needs. */
     capability() {
       if (!navigator.mediaDevices || !window.AudioContext) {
-        return { ok: false, why: "This browser has no microphone access. Chrome, Edge, or Safari will work." };
+        return { ok: false, why: "This browser has no microphone access. Chrome, Edge or Safari will work." };
       }
       if (!this.engine.sends_audio && !SpeechRecognition) {
         return {
@@ -381,7 +358,7 @@
         this.socket.binaryType = "arraybuffer";
         await new Promise((resolve, reject) => {
           this.socket.onopen = resolve;
-          this.socket.onerror = () => reject(new Error("could not reach the server"));
+          this.socket.onerror = () => reject(new Error("unreachable"));
         });
       } catch (error) {
         notify("Could not reach the transcription service. Check that the server is running.");
@@ -397,16 +374,11 @@
         }
       };
 
-      this.socket.send(
-        JSON.stringify({ type: "start", language: ui.language.value })
-      );
+      this.socket.send(JSON.stringify({ type: "start", language: ui.language.value }));
 
       try {
-        if (this.engine.sends_audio) {
-          await this.startAudioCapture();
-        } else {
-          await this.startBrowserRecognition();
-        }
+        if (this.engine.sends_audio) await this.startAudioCapture();
+        else await this.startBrowserRecognition();
       } catch (error) {
         notify(micMessage(error));
         this.teardown();
@@ -423,8 +395,8 @@
 
     /** Recognition in the browser: we receive text and forward it. */
     async startBrowserRecognition() {
-      // A separate microphone stream purely so the amplitude trace works; the
-      // Web Speech API opens its own and does not expose it.
+      // A separate microphone stream purely for the amplitude trace; the Web
+      // Speech API opens its own and does not expose it.
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.audioContext = new AudioContext();
       meter.attach(this.stream, this.audioContext);
@@ -438,12 +410,8 @@
         let interim = "";
         for (let i = event.resultIndex; i < event.results.length; i += 1) {
           const result = event.results[i];
-          const text = result[0].transcript;
-          if (result.isFinal) {
-            this.send({ type: "text", text, is_final: true });
-          } else {
-            interim += text;
-          }
+          if (result.isFinal) this.send({ type: "text", text: result[0].transcript, is_final: true });
+          else interim += result[0].transcript;
         }
         if (interim) this.send({ type: "text", text: interim, is_final: false });
       };
@@ -484,16 +452,10 @@
     async startAudioCapture() {
       const rate = this.engine.sample_rate || 16000;
       this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
 
       // Asking the context for the model's rate avoids resampling by hand.
-      // Browsers that refuse the hint fall back to decimation below.
       try {
         this.audioContext = new AudioContext({ sampleRate: rate });
       } catch (error) {
@@ -502,22 +464,18 @@
 
       meter.attach(this.stream, this.audioContext);
 
-      const moduleUrl = URL.createObjectURL(
-        new Blob([PCM_WORKLET], { type: "application/javascript" })
-      );
+      const moduleUrl = URL.createObjectURL(new Blob([PCM_WORKLET], { type: "application/javascript" }));
       await this.audioContext.audioWorklet.addModule(moduleUrl);
       URL.revokeObjectURL(moduleUrl);
 
       const source = this.audioContext.createMediaStreamSource(this.stream);
       const node = new AudioWorkletNode(this.audioContext, "pcm-processor");
-
       const ratio = this.audioContext.sampleRate / rate;
+
       node.port.onmessage = (event) => {
         let buffer = event.data;
         if (ratio > 1.01) buffer = decimate(buffer, ratio);
-        if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-          this.socket.send(buffer);
-        }
+        if (this.socket && this.socket.readyState === WebSocket.OPEN) this.socket.send(buffer);
       };
 
       source.connect(node);
@@ -547,23 +505,18 @@
         live.setInterim(message.text);
         return;
       }
-
       if (message.type === "final") {
         live.setInterim("");
         live.addFinal(message.transcript.text);
         history.prepend(message.transcript);
         return;
       }
-
       if (message.type === "error") {
         notify(message.message, "error", message.fatal === true);
         if (message.fatal) this.stop();
         return;
       }
-
-      if (message.type === "closed") {
-        this.teardown();
-      }
+      if (message.type === "closed") this.teardown();
     },
 
     stop() {
@@ -579,8 +532,8 @@
         }
       }
 
-      // "stop" asks the server to commit the tail; teardown happens when it
-      // answers, so the last phrase is not cut off.
+      // "stop" asks the server to commit the tail; teardown waits for its
+      // answer so the last phrase is not cut off.
       if (this.socket && this.socket.readyState === WebSocket.OPEN) {
         this.send({ type: "stop" });
         setTimeout(() => this.teardown(), 2500);
@@ -622,14 +575,12 @@
       ui.record.setAttribute("aria-pressed", "false");
       ui.recordLabel.textContent = "Record";
       ui.language.disabled = false;
-      if (this.engine) {
-        setEngine("ready", `${this.engine.backend} engine ready`);
-      }
+      if (this.engine) setEngine("ready", `${this.engine.backend} engine ready`);
       history.refresh();
     },
   };
 
-  /** Drop samples to reach the target rate when the context would not take a hint. */
+  /** Drop samples to reach the target rate when the context refused the hint. */
   function decimate(buffer, ratio) {
     const input = new Int16Array(buffer);
     const length = Math.floor(input.length / ratio);
@@ -651,7 +602,7 @@
     return "Could not start the microphone. Check that no other application is using it.";
   }
 
-  // ------------------------------------------------------------------- history
+  // ──────────────────────────────── history ───────────────────────────────
 
   const PAGE_SIZE = 20;
 
@@ -684,7 +635,6 @@
         const page = await listResponse.json();
         this.total = page.total;
         this.render(page.items);
-
         if (statsResponse.ok) this.renderStats(await statsResponse.json());
       } catch (error) {
         notify("Could not load the transcript history. The server may be restarting.");
@@ -716,12 +666,12 @@
       ui.range.textContent = `${first}–${last} of ${this.total}`;
     },
 
-    /** Put a line straight onto the list as it arrives, without a refetch. */
+    /** Put a line onto the list as it arrives, without a refetch. */
     prepend(transcript) {
       const onFirstPage = this.offset === 0;
-      const sortedNewestFirst = ui.sort.value === "created_at:desc";
+      const newestFirst = ui.sort.value === "created_at:desc";
       const notSearching = ui.search.value.trim() === "";
-      if (!onFirstPage || !sortedNewestFirst || !notSearching) return;
+      if (!onFirstPage || !newestFirst || !notSearching) return;
 
       const row = this.row(transcript);
       row.dataset.new = "true";
@@ -737,23 +687,21 @@
       const node = ui.rowTemplate.content.firstElementChild.cloneNode(true);
       node.dataset.id = String(item.id);
 
-      const bar = node.querySelector(".bar");
-      bar.style.background = barStyle(item.text);
+      node.querySelector(".bar").style.background = barStyle(item.text);
 
       const textNode = node.querySelector(".row-text");
       textNode.replaceChildren(paint(item.text));
 
       const time = node.querySelector("time");
-      const stamp = new Date(item.created_at);
       time.dateTime = item.created_at;
-      time.textContent = stamp.toLocaleString(undefined, {
+      time.textContent = new Date(item.created_at).toLocaleString(undefined, {
         day: "numeric",
         month: "short",
         hour: "2-digit",
         minute: "2-digit",
       });
 
-      node.querySelector(".row-lang").textContent = describe(item);
+      node.querySelector(".row-lang").textContent = describeRow(item);
       node.querySelector(".row-words").textContent =
         item.word_count === 1 ? "1 word" : `${item.word_count} words`;
 
@@ -800,8 +748,7 @@
             body: JSON.stringify({ text }),
           });
           if (!response.ok) throw new Error("patch failed");
-          const updated = await response.json();
-          node.replaceWith(this.row(updated));
+          node.replaceWith(this.row(await response.json()));
         } catch (error) {
           notify("Could not save that edit. Nothing was changed.");
           node.dataset.pending = "false";
@@ -829,26 +776,86 @@
     },
   };
 
-  /** Human wording for a row's script label and locale. */
-  function describe(item) {
-    const names = {
-      mixed: "code-mixed",
-      devanagari: "Devanagari",
-      latin: "Latin",
-      kannada: "Kannada",
-      tamil: "Tamil",
-      telugu: "Telugu",
-      bengali: "Bengali",
-      gurmukhi: "Gurmukhi",
-      gujarati: "Gujarati",
-      arabic: "Arabic",
-      und: "no letters",
-    };
-    const label = names[item.language] || item.language;
+  const SCRIPT_NAMES = {
+    mixed: "code-mixed",
+    devanagari: "Devanagari",
+    latin: "Latin",
+    kannada: "Kannada",
+    tamil: "Tamil",
+    telugu: "Telugu",
+    bengali: "Bengali",
+    gurmukhi: "Gurmukhi",
+    gujarati: "Gujarati",
+    arabic: "Arabic",
+    und: "no letters",
+  };
+
+  function describeRow(item) {
+    const label = SCRIPT_NAMES[item.language] || item.language;
     return item.locale ? `${label}, heard as ${item.locale}` : label;
   }
 
-  // -------------------------------------------------------------------- wiring
+  // ─────────────────────────────── specimen ───────────────────────────────
+  // A worked example on the landing section: sentences type themselves out and
+  // colour as they go, so the idea is demonstrated rather than described.
+
+  const SPECIMENS = [
+    "मुझे कल morning एक meeting schedule करनी है",
+    "please send the invoice before Friday",
+    "ठीक है I will update the ticket और team को बता देता हूँ",
+    "बैठक कल सुबह दस बजे शुरू होगी",
+  ];
+
+  function runSpecimen() {
+    if (!ui.specimen) return;
+    if (window.Motion.reduced) {
+      ui.specimen.replaceChildren(paint(SPECIMENS[0]));
+      ui.specimenLabel.textContent = SCRIPT_NAMES[describeScripts(SPECIMENS[0])] || "";
+      return;
+    }
+
+    let index = 0;
+
+    const type = () => {
+      const text = SPECIMENS[index];
+      let shown = 0;
+      ui.specimenLabel.textContent = "listening";
+
+      const tick = () => {
+        shown += 1;
+        const slice = text.slice(0, shown);
+        ui.specimen.replaceChildren(paint(slice));
+        const caret = document.createElement("span");
+        caret.className = "caret";
+        ui.specimen.appendChild(caret);
+
+        if (shown < text.length) {
+          setTimeout(tick, 42);
+          return;
+        }
+        ui.specimen.replaceChildren(paint(text));
+        const label = describeScripts(text);
+        ui.specimenLabel.textContent = SCRIPT_NAMES[label] || label;
+        setTimeout(() => {
+          index = (index + 1) % SPECIMENS.length;
+          type();
+        }, 2600);
+      };
+
+      tick();
+    };
+
+    // Only run while it is on screen; typing into a hidden element is waste.
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) {
+        observer.disconnect();
+        type();
+      }
+    });
+    observer.observe(ui.specimen);
+  }
+
+  // ──────────────────────────────── wiring ────────────────────────────────
 
   ui.record.addEventListener("click", () => {
     if (recorder.recording) recorder.stop();
@@ -882,24 +889,28 @@
     if (!recorder.recording) meter.clear();
   });
 
-  // Spacebar starts and stops, as long as the user is not typing into a field.
-  window.addEventListener("keydown", (event) => {
-    if (event.code !== "Space" || event.target.closest("input, textarea, select, button")) return;
-    event.preventDefault();
-    if (recorder.recording) recorder.stop();
-    else recorder.start();
-  });
+  // Hover springs on the step rows: a small nudge that reports the row is live
+  // without a transition on every property.
+  if (canHover) {
+    for (const step of document.querySelectorAll(".step")) {
+      hoverSpring(step, {
+        from: 0,
+        to: 6,
+        tension: 300,
+        friction: 22,
+        apply: (x) => {
+          step.style.transform = `translate3d(${x}px, 0, 0)`;
+        },
+      });
+    }
+  }
 
-  // A handle for the console. Useful when checking how a particular sentence
-  // paints, or re-rendering the list after poking the API by hand, without
-  // needing a microphone.
-  window.polyscribe = { live, history, paint, recorder };
-
-  // --------------------------------------------------------------------- boot
+  // ───────────────────────────────── boot ─────────────────────────────────
 
   (async () => {
     meter.clear();
     history.refresh();
+    runSpecimen();
 
     try {
       const engine = await recorder.loadEngine();
@@ -917,4 +928,8 @@
       notify("Could not reach the server to find out which transcription engine is running.", "error", true);
     }
   })();
+
+  // A console handle: useful for checking how a sentence paints without
+  // needing a microphone.
+  window.polyscribe = { live, history, paint, recorder };
 })();
