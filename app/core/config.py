@@ -1,0 +1,62 @@
+"""Application settings, read from the environment.
+
+Everything the app needs to run is expressed here so that deployment is a
+matter of setting environment variables rather than editing code.
+"""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "PolyScribe"
+
+    # Postgres in every real environment. The SQLite default exists so that
+    # `pytest` and a first local run work without standing up a database.
+    database_url: str = "sqlite+pysqlite:///./polyscribe.db"
+
+    # Longest single transcript the API will accept, in characters.
+    max_transcript_chars: int = 20000
+
+    # Comma-separated list, or "*" for any origin.
+    cors_origins: str = "*"
+
+    @field_validator("database_url")
+    @classmethod
+    def normalise_driver(cls, url: str) -> str:
+        """Point Postgres URLs at psycopg 3, which is the driver installed here.
+
+        Hosting providers hand out ``postgres://`` or ``postgresql://``, and
+        SQLAlchemy reads both as a request for psycopg 2. That fails at startup
+        with a driver error that looks nothing like the real problem, so the
+        scheme is rewritten rather than documented as a gotcha.
+        """
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://") :]
+        return url
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        if self.cors_origins.strip() == "*":
+            return ["*"]
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

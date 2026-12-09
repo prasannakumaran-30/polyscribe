@@ -1,0 +1,106 @@
+"""REST endpoints for transcripts."""
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy.orm import Session
+
+from app.api.schemas import (
+    TranscriptCreate,
+    TranscriptPage,
+    TranscriptRead,
+    TranscriptStats,
+    TranscriptUpdate,
+)
+from app.db import crud
+from app.db.session import get_db
+
+router = APIRouter(prefix="/api")
+
+
+@router.get("/transcripts", response_model=TranscriptPage, tags=["transcripts"])
+def list_transcripts(
+    db: Session = Depends(get_db),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    search: str | None = Query(None, max_length=200),
+    language: str | None = Query(None, max_length=32),
+    session_id: str | None = Query(None, max_length=64),
+    sort_by: str = Query("created_at"),
+    order: str = Query("desc", pattern="^(asc|desc)$"),
+) -> TranscriptPage:
+    if sort_by not in crud.SORTABLE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"sort_by must be one of {sorted(crud.SORTABLE)}",
+        )
+
+    items, total = crud.list_transcripts(
+        db,
+        limit=limit,
+        offset=offset,
+        search=search,
+        language=language,
+        session_id=session_id,
+        sort_by=sort_by,
+        descending=(order == "desc"),
+    )
+    return TranscriptPage(
+        items=[TranscriptRead.model_validate(i) for i in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/transcripts/stats", response_model=TranscriptStats, tags=["transcripts"])
+def transcript_stats(db: Session = Depends(get_db)) -> TranscriptStats:
+    return TranscriptStats(**crud.stats(db))
+
+
+@router.get("/transcripts/{transcript_id}", response_model=TranscriptRead, tags=["transcripts"])
+def get_transcript(transcript_id: int, db: Session = Depends(get_db)) -> TranscriptRead:
+    row = crud.get_transcript(db, transcript_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="transcript not found")
+    return TranscriptRead.model_validate(row)
+
+
+@router.post(
+    "/transcripts",
+    response_model=TranscriptRead,
+    status_code=status.HTTP_201_CREATED,
+    tags=["transcripts"],
+)
+def create_transcript(
+    payload: TranscriptCreate, db: Session = Depends(get_db)
+) -> TranscriptRead:
+    row = crud.create_transcript(db, payload)
+    return TranscriptRead.model_validate(row)
+
+
+@router.patch("/transcripts/{transcript_id}", response_model=TranscriptRead, tags=["transcripts"])
+def update_transcript(
+    transcript_id: int, payload: TranscriptUpdate, db: Session = Depends(get_db)
+) -> TranscriptRead:
+    row = crud.update_transcript(db, transcript_id, payload)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="transcript not found")
+    return TranscriptRead.model_validate(row)
+
+
+@router.delete(
+    "/transcripts/{transcript_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["transcripts"],
+)
+def delete_transcript(transcript_id: int, db: Session = Depends(get_db)) -> Response:
+    if not crud.delete_transcript(db, transcript_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="transcript not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/sessions/{session_id}", tags=["transcripts"])
+def delete_session(session_id: str, db: Session = Depends(get_db)) -> dict:
+    deleted = crud.delete_session(db, session_id)
+    if deleted == 0:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session not found")
+    return {"session_id": session_id, "deleted": deleted}
