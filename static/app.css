@@ -125,11 +125,23 @@ main { width: 100%; padding: var(--inset); overflow-x: clip; }
 }
 [data-inview].in { opacity: 1; transform: none; }
 
-/* Script colouring. Three rules carry the whole idea. */
-.s-devanagari { color: var(--deva); }
-.s-latin      { color: var(--latin); }
-.s-other      { color: var(--other); }
-.s-plain      { color: inherit; }
+/* Language colouring. Devanagari warm, Latin cool.
+ *
+ * English the recogniser transliterated into Devanagari takes the cool colour,
+ * because the speaker said English — but it is underlined, because it is not
+ * written in Latin and the reader should be able to see that the label is an
+ * inference rather than a plain character count. Hovering names the word. */
+.s-devanagari   { color: var(--deva); }
+.s-latin        { color: var(--latin); }
+.s-other        { color: var(--other); }
+.s-plain        { color: inherit; }
+.s-english-deva {
+  color: var(--latin);
+  text-decoration: underline dotted currentColor;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: from-font;
+  cursor: help;
+}
 
 /* ──────────────────────────────── loader ─────────────────────────────── */
 
