@@ -205,6 +205,41 @@ class TestFailureHandling:
         assert segments[0].text == "transcribed text"
 
 
+class TestOptionalNumpy:
+    """The suite drives this class against a stub model, so it must not need
+    the numerical stack that only a real Whisper install pulls in.
+
+    This is a regression test: numpy was imported unconditionally, which passed
+    on a machine that happened to have it and failed on a clean checkout.
+    """
+
+    async def test_transcription_works_with_numpy_unavailable(self, monkeypatch):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def no_numpy(name, *args, **kwargs):
+            if name == "numpy":
+                raise ImportError("numpy is not installed")
+            return real_import(name, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "__import__", no_numpy)
+
+        session = make_session(StubModel("बिना numpy के भी"))
+        await session.push_audio(tone(1.0))
+        segments = await session.flush()
+
+        assert len(segments) == 1
+        assert segments[0].text == "बिना numpy के भी"
+
+    async def test_audio_is_normalised_whichever_path_is_taken(self):
+        from app.stt.whisper import WhisperSession
+
+        audio = WhisperSession._as_model_audio(tone(0.01, amplitude=32767))
+        assert len(audio) == int(SAMPLE_RATE * 0.01)
+        assert all(-1.0 <= float(v) <= 1.0 for v in audio)
+
+
 class TestProtocolMismatch:
     async def test_sending_text_to_the_audio_backend_is_an_error(self):
         session = make_session()
