@@ -14,7 +14,7 @@ Built for the Procucev Full Stack Generative AI Engineer assignment.
 |---|---|
 | **Live demo** | _add the deployed URL here_ |
 | **Stack** | Python 3.13, FastAPI, SQLAlchemy 2, Postgres, vanilla JS |
-| **Tests** | 382, `pytest` |
+| **Tests** | 398, `pytest` |
 
 ---
 
@@ -186,10 +186,17 @@ is a worse error than missing a borrowing, so three things hold it down:
   (चेक, कॉल, फाइल) spelled out exactly instead — at two consonants कान/*can*,
   बीस/*bus* and सिर/*sure* all collide.
 
-Measured in `tests/test_translit.py`, which fails if either number slips:
-**0.5% false positives** across 184 common Hindi words, **97% recall** across
-29 borrowings. Both are asserted, so a change that buys recall by wrecking
-precision does not merge.
+Inflected forms are generated rather than listed — "वांटेड" is *wanted* — but
+only for words that take them. Inflecting function words and time nouns
+invented *thened*, *oring*, *yearing* and *erroring*, each of which promptly
+collided with real Hindi. Base forms are indexed before generated ones, after
+*memorying* claimed the key that मॉर्निंग needed.
+
+Measured in `tests/test_translit.py`: **0 false positives** across 180 common
+Hindi words, **100% recall** across 34 borrowings. The tests assert floors
+rather than the exact figures — under 2% false positives, over 95% recall — so
+there is room to extend the lexicon, but a change that buys recall by wrecking
+precision fails.
 
 In the dashboard a recovered word takes the English colour but is underlined,
 because it is not written in Latin and the reader should be able to see that
@@ -266,7 +273,7 @@ matter what the code does.
 
 ## Tests
 
-382 tests, no network and no database server required — they run against a
+398 tests, no network and no database server required — they run against a
 temporary SQLite file, and need nothing from `requirements-whisper.txt`.
 
 ```
