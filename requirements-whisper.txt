@@ -1,0 +1,6 @@
+# Optional: the self-hosted open-source transcription backend.
+# Install these only when running with STT_BACKEND=whisper.
+# faster-whisper runs the Whisper family of models on CPU or GPU via CTranslate2.
+-r requirements.txt
+faster-whisper>=1.1
+numpy>=2.0
