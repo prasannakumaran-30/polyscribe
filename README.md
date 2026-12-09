@@ -14,7 +14,7 @@ Built for the Procucev Full Stack Generative AI Engineer assignment.
 |---|---|
 | **Live demo** | _add the deployed URL here_ |
 | **Stack** | Python 3.13, FastAPI, SQLAlchemy 2, Postgres, vanilla JS |
-| **Tests** | 125, `pytest` |
+| **Tests** | 382, `pytest` |
 
 ---
 
@@ -154,6 +154,52 @@ and the "code-mixed" count would always read zero. The script detector
 when two scripts each clear 12% of its letters. The floor is there so one
 borrowed word does not relabel a whole Hindi sentence.
 
+### The recogniser hides the code-mixing, so it is recovered
+
+This is the most interesting thing the project found, and it was found by
+testing on a real microphone rather than by reasoning about it.
+
+Chrome's `hi-IN` recogniser does not preserve English in Latin script. Say
+*"I want to just check this latest update"* inside a Hindi sentence and it
+comes back as:
+
+> आई वांट टू जस्ट चेक थिस लेटेस्ट अपडेट
+
+Every English word transliterated. A character count then reports one script,
+the line gets labelled Devanagari, and the code-mixing this application exists
+to show disappears — even though the speaker plainly switched language
+mid-sentence.
+
+`app/core/translit.py` recovers it. Each Devanagari token is romanised, reduced
+to a rough consonant skeleton, and looked up against English words that Indian
+speech actually borrows. वांट → *vaant* → `vnt` → **want**.
+
+Precision matters more than recall here, because calling a Hindi word English
+is a worse error than missing a borrowing, so three things hold it down:
+
+- a blocklist of common Hindi words, checked first — मैं romanises to *main*,
+  which collides with the English *main*, and it is far too common a word to
+  risk;
+- a curated loanword list rather than an English dictionary, since a full
+  dictionary collides with ordinary Hindi constantly;
+- a three-consonant minimum on the fuzzy path, with frequent short borrowings
+  (चेक, कॉल, फाइल) spelled out exactly instead — at two consonants कान/*can*,
+  बीस/*bus* and सिर/*sure* all collide.
+
+Measured in `tests/test_translit.py`, which fails if either number slips:
+**0.5% false positives** across 184 common Hindi words, **97% recall** across
+29 borrowings. Both are asserted, so a change that buys recall by wrecking
+precision does not merge.
+
+In the dashboard a recovered word takes the English colour but is underlined,
+because it is not written in Latin and the reader should be able to see that
+the label is an inference rather than a character count. Hovering names the
+word it was read as. `GET /api/analyse?text=…` runs the same analysis on any
+line without storing it.
+
+It is a heuristic and is presented as one. A production system would want a
+transliteration model rather than a lexicon.
+
 ### Interim results are never stored
 
 The socket sends two kinds of segment. Interim ones are the engine's current
@@ -194,6 +240,7 @@ The client asks `GET /api/engine` on load to learn which direction to stream.
 | Method | Path | |
 |---|---|---|
 | `GET` | `/api/engine` | which backend is running, and whether to send audio |
+| `GET` | `/api/analyse` | label a line and split it into runs, without storing it |
 | `GET` | `/api/transcripts` | list, with `search`, `language`, `session_id`, `sort_by`, `order`, `limit`, `offset` |
 | `GET` | `/api/transcripts/stats` | totals and a breakdown by script |
 | `GET` | `/api/transcripts/{id}` | one transcript |
@@ -219,7 +266,7 @@ matter what the code does.
 
 ## Tests
 
-125 tests, no network and no database server required — they run against a
+382 tests, no network and no database server required — they run against a
 temporary SQLite file, and need nothing from `requirements-whisper.txt`.
 
 ```
@@ -229,15 +276,20 @@ tests/test_transcripts_api.py  every CRUD path, validation and error case
 tests/test_stream.py           the socket: handshake, interim, final, disconnect
 tests/test_audio.py            PCM maths
 tests/test_whisper_session.py  buffering and segmentation, with a stub model
+tests/test_translit.py         romanisation, the borrowing heuristic, and its
+                               measured precision and recall
 ```
 
-Three bugs the suite caught, all worth keeping tests for. A client disconnect
+Four bugs the suite caught, all worth keeping tests for. A client disconnect
 was reported as a message rather than an exception, so the tail-commit never
 ran and the last phrase was lost. The Whisper session's interim path decoded
-buffers of pure silence, which makes Whisper invent words. And the suite itself
+buffers of pure silence, which makes Whisper invent words. The suite itself
 needed numpy, which is an optional dependency — it passed on a machine that
 happened to have it and failed on a clean checkout, which is the sort of thing
-only a second machine ever tells you.
+only a second machine ever tells you. And timestamps left the API without an
+offset, so a browser read every UTC time as local and the dashboard showed
+every row five and a half hours out in India, and correctly in London, which
+is exactly how that bug survives review.
 
 ## What is not here
 

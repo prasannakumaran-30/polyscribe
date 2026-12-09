@@ -222,6 +222,44 @@ class TestDelete:
         assert client.delete("/api/sessions/nope").status_code == 404
 
 
+class TestTimestamps:
+    """Timestamps must leave the API carrying an offset.
+
+    Regression test. SQLite has no timezone type and returns naive datetimes;
+    serialised without an offset, a browser reads a UTC timestamp as local and
+    every row in the dashboard shows the wrong hour — five and a half hours out
+    in India, and correct in London, so it survives a careless review.
+    """
+
+    def test_created_at_is_offset_aware(self, client):
+        body = create(client).json()
+        assert body["created_at"].endswith("Z") or "+" in body["created_at"][10:]
+
+    def test_updated_at_is_offset_aware(self, client):
+        body = create(client).json()
+        assert body["updated_at"].endswith("Z") or "+" in body["updated_at"][10:]
+
+    def test_listed_rows_are_offset_aware(self, client):
+        create(client)
+        item = client.get("/api/transcripts").json()["items"][0]
+        assert item["created_at"].endswith("Z") or "+" in item["created_at"][10:]
+
+    def test_a_patched_row_keeps_its_offset(self, client):
+        created = create(client).json()
+        body = client.patch(f"/api/transcripts/{created['id']}", json={"text": "new"}).json()
+        assert body["updated_at"].endswith("Z") or "+" in body["updated_at"][10:]
+
+    def test_the_timestamp_parses_back_to_the_same_instant(self, client):
+        from datetime import datetime, timezone
+
+        body = create(client).json()
+        parsed = datetime.fromisoformat(body["created_at"].replace("Z", "+00:00"))
+        assert parsed.tzinfo is not None
+        # Written moments ago, so it must be close to now in UTC.
+        drift = abs((datetime.now(timezone.utc) - parsed).total_seconds())
+        assert drift < 60
+
+
 class TestStats:
     def test_empty_stats(self, client):
         body = client.get("/api/transcripts/stats").json()

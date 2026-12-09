@@ -82,6 +82,36 @@
    * Builds nodes rather than an HTML string: this text comes from a speech
    * engine and from the database, so it stays text whatever is in it.
    */
+  const RUN_CLASS = {
+    devanagari: "s-devanagari",
+    latin: "s-latin",
+    "english-in-devanagari": "s-english-deva",
+    plain: "s-plain",
+  };
+
+  /**
+   * Render the runs the server worked out.
+   *
+   * Preferred over painting here, because the client can see Unicode blocks
+   * but cannot know that "वांट" is the English *want* without carrying the
+   * lexicon too — and two copies of a lexicon drift apart.
+   */
+  function renderRuns(runs) {
+    const fragment = document.createDocumentFragment();
+    for (const run of runs) {
+      const span = document.createElement("span");
+      span.className = RUN_CLASS[run.kind] || "s-other";
+      span.textContent = run.text;
+      if (run.english) {
+        // The reader can see it is marked; this says what it was read as.
+        span.title = `English: ${run.english}`;
+      }
+      fragment.appendChild(span);
+    }
+    return fragment;
+  }
+
+  /** Script painting from Unicode blocks alone, for text with no analysis. */
   function paint(text) {
     const fragment = document.createDocumentFragment();
     let runClass = null;
@@ -129,18 +159,42 @@
     return WARM.has(script) ? "var(--deva)" : "var(--other)";
   }
 
-  /** Solid for one script, split in proportion for a code-mixed line. */
-  function barStyle(text) {
-    const shares = profile(text).filter(([, share]) => share >= MIN_SHARE);
-    if (shares.length === 0) return "var(--faint)";
-    if (shares.length === 1) return colourFor(shares[0][0]);
+  /**
+   * Solid for one language, split in proportion for a code-mixed line.
+   *
+   * Built from the server's runs so a line whose English was transliterated
+   * into Devanagari shows the same split as one where it stayed in Latin —
+   * the bar reports the languages spoken, not the scripts used to write them.
+   */
+  function barStyle(runs, fallbackText) {
+    if (!runs || !runs.length) {
+      const shares = profile(fallbackText || "").filter(([, s]) => s >= MIN_SHARE);
+      if (!shares.length) return "var(--faint)";
+      return colourFor(shares[0][0]);
+    }
+
+    const weight = new Map();
+    let total = 0;
+    for (const run of runs) {
+      const letters = [...run.text].filter((c) => scriptOf(c) !== null).length;
+      if (!letters) continue;
+      const colour =
+        run.kind === "english-in-devanagari" || run.kind === "latin"
+          ? "var(--latin)"
+          : colourFor(run.kind);
+      weight.set(colour, (weight.get(colour) || 0) + letters);
+      total += letters;
+    }
+    if (!total) return "var(--faint)";
+
+    const parts = [...weight.entries()].filter(([, n]) => n / total >= MIN_SHARE);
+    if (parts.length <= 1) return parts.length ? parts[0][0] : "var(--faint)";
 
     let position = 0;
     const stops = [];
-    for (const [script, share] of shares) {
-      const colour = colourFor(script);
+    for (const [colour, n] of parts) {
       stops.push(`${colour} ${(position * 100).toFixed(1)}%`);
-      position += share;
+      position += n / total;
       stops.push(`${colour} ${(position * 100).toFixed(1)}%`);
     }
     return `linear-gradient(to bottom, ${stops.join(", ")})`;
@@ -269,15 +323,15 @@
       ui.prompt.hidden = false;
     },
 
-    addFinal(text) {
+    addFinal(text, runs) {
       ui.prompt.hidden = true;
       const p = document.createElement("p");
-      p.appendChild(paint(text));
+      p.appendChild(runs ? renderRuns(runs) : paint(text));
       ui.lines.appendChild(p);
       while (ui.lines.childElementCount > 6) ui.lines.removeChild(ui.lines.firstElementChild);
     },
 
-    setInterim(text) {
+    setInterim(text, runs) {
       if (!text) {
         ui.interim.hidden = true;
         ui.interim.replaceChildren();
@@ -285,7 +339,7 @@
       }
       ui.prompt.hidden = true;
       ui.interim.hidden = false;
-      ui.interim.replaceChildren(paint(text));
+      ui.interim.replaceChildren(runs ? renderRuns(runs) : paint(text));
     },
   };
 
@@ -502,12 +556,12 @@
       }
 
       if (message.type === "interim") {
-        live.setInterim(message.text);
+        live.setInterim(message.text, message.segments);
         return;
       }
       if (message.type === "final") {
         live.setInterim("");
-        live.addFinal(message.transcript.text);
+        live.addFinal(message.transcript.text, message.transcript.segments);
         history.prepend(message.transcript);
         return;
       }
@@ -687,10 +741,12 @@
       const node = ui.rowTemplate.content.firstElementChild.cloneNode(true);
       node.dataset.id = String(item.id);
 
-      node.querySelector(".bar").style.background = barStyle(item.text);
+      node.querySelector(".bar").style.background = barStyle(item.segments, item.text);
 
       const textNode = node.querySelector(".row-text");
-      textNode.replaceChildren(paint(item.text));
+      textNode.replaceChildren(
+        item.segments ? renderRuns(item.segments) : paint(item.text)
+      );
 
       const time = node.querySelector("time");
       time.dateTime = item.created_at;
@@ -801,30 +857,63 @@
 
   const SPECIMENS = [
     "मुझे कल morning एक meeting schedule करनी है",
+    // The case worth showing: every English word transliterated into
+    // Devanagari by the recogniser, and recovered anyway.
+    "आई वांट जस्ट चेक थिस लेटेस्ट अपडेट",
     "please send the invoice before Friday",
-    "ठीक है I will update the ticket और team को बता देता हूँ",
     "बैठक कल सुबह दस बजे शुरू होगी",
   ];
 
+  /** The first `n` characters of an analysed line, runs intact. */
+  function prefixRuns(runs, n) {
+    const out = [];
+    let used = 0;
+    for (const run of runs) {
+      if (used >= n) break;
+      const take = Math.min(run.text.length, n - used);
+      out.push({ text: run.text.slice(0, take), kind: run.kind, english: run.english });
+      used += take;
+    }
+    return out;
+  }
+
+  async function analyse(text) {
+    const response = await fetch(`/api/analyse?text=${encodeURIComponent(text)}`);
+    if (!response.ok) throw new Error("analyse failed");
+    return response.json();
+  }
+
   function runSpecimen() {
     if (!ui.specimen) return;
-    if (window.Motion.reduced) {
-      ui.specimen.replaceChildren(paint(SPECIMENS[0]));
-      ui.specimenLabel.textContent = SCRIPT_NAMES[describeScripts(SPECIMENS[0])] || "";
-      return;
-    }
 
     let index = 0;
 
-    const type = () => {
+    const show = async () => {
       const text = SPECIMENS[index];
+      let analysis;
+      try {
+        analysis = await analyse(text);
+      } catch (error) {
+        // The landing page should still read if the API is unreachable.
+        ui.specimen.replaceChildren(paint(text));
+        ui.specimenLabel.textContent = "";
+        return;
+      }
+
+      const label = SCRIPT_NAMES[analysis.language] || analysis.language;
+
+      if (window.Motion.reduced) {
+        ui.specimen.replaceChildren(renderRuns(analysis.segments));
+        ui.specimenLabel.textContent = label;
+        return;
+      }
+
       let shown = 0;
       ui.specimenLabel.textContent = "listening";
 
       const tick = () => {
         shown += 1;
-        const slice = text.slice(0, shown);
-        ui.specimen.replaceChildren(paint(slice));
+        ui.specimen.replaceChildren(renderRuns(prefixRuns(analysis.segments, shown)));
         const caret = document.createElement("span");
         caret.className = "caret";
         ui.specimen.appendChild(caret);
@@ -833,13 +922,12 @@
           setTimeout(tick, 42);
           return;
         }
-        ui.specimen.replaceChildren(paint(text));
-        const label = describeScripts(text);
-        ui.specimenLabel.textContent = SCRIPT_NAMES[label] || label;
+        ui.specimen.replaceChildren(renderRuns(analysis.segments));
+        ui.specimenLabel.textContent = label;
         setTimeout(() => {
           index = (index + 1) % SPECIMENS.length;
-          type();
-        }, 2600);
+          show();
+        }, 2800);
       };
 
       tick();
@@ -849,7 +937,7 @@
     const observer = new IntersectionObserver((entries) => {
       if (entries[0].isIntersecting) {
         observer.disconnect();
-        type();
+        show();
       }
     });
     observer.observe(ui.specimen);
