@@ -238,7 +238,7 @@ HINDI_COMMON = {
     # Added after a false-positive sweep: each of these collided with an
     # English word once reduced to a consonant skeleton. "शुरू" matched
     # *share*, "सारा" matched *sure*, and so on.
-    "कमरा", "तोड़ना", "पड़ोसी", "लगना",
+    "कमरा", "तोड़ना", "पड़ोसी", "लगना", "रंग", "ढंग", "अंग",
     "शुरू", "शुरुआत", "दफ्तर", "जाऊंगा", "मिलूंगा", "सबसे", "सारा", "सारे",
     "सिर्फ", "जरूर", "ज़रूर", "जरूरत", "तैयार", "परेशान", "मुश्किल", "आसान",
     "जल्दी", "देर", "धीरे", "ऊपर", "नीचे", "अंदर", "बाहर", "आगे", "पीछे",
@@ -254,13 +254,68 @@ HINDI_COMMON = {
 # Devanagari and used constantly, but they are English borrowings and belong on
 # the other side of this fence.
 
+#: Words with no inflected forms. Generating them produced *thened* and
+#: *oring*, which promptly collided with ठंडा and रंग — invented words are all
+#: cost and no recall.
+_NO_INFLECTION = {
+    "i", "you", "we", "they", "he", "she", "it", "this", "that", "these",
+    "and", "but", "or", "so", "then", "because", "if", "when", "what", "why",
+    "how", "just", "only", "also", "very", "really", "actually", "basically",
+    "no", "not", "yes", "will", "would", "should", "can", "could", "please",
+    "sorry", "thanks", "hello", "hi", "bye", "okay", "sure", "good", "bad",
+    "nice", "fine", "first", "last", "next", "half", "full", "free", "busy",
+    "ready", "done", "early", "late", "latest", "best", "one", "two",
+    # Time nouns take no -ing: "year" produced *yearing*, which collided with रंग.
+    # Nouns that take no -ing either: "error" produced *erroring*.
+    "error", "data", "money", "cash", "traffic", "internet", "software",
+    "memory", "battery", "salary", "budget", "company", "country",
+    "hardware", "office", "home", "family", "people", "person",
+    "year", "week", "month", "day", "time", "hour", "minute", "today",
+    "tomorrow", "yesterday", "morning", "evening", "night", "weekend",
+}
+
+
+def _inflections(word: str):
+    """The forms a speaker is as likely to use as the base one.
+
+    "वांटेड" is *wanted*, and listing every inflection by hand would be both
+    tedious and incomplete. Generated rather than enumerated, with the
+    measured false-positive rate in the tests keeping the expansion honest.
+    """
+    yield word
+    if word in _NO_INFLECTION or len(word) < 4:
+        return
+    if word.endswith("e"):
+        yield word + "d"
+        yield word + "s"
+        yield word[:-1] + "ing"
+    elif word.endswith(("s", "x", "ch", "sh")):
+        yield word + "ed"
+        yield word + "es"
+        yield word + "ing"
+    else:
+        yield word + "ed"
+        yield word + "s"
+        yield word + "ing"
+
+
 # Built once: English words indexed by phonetic key. Keys collide — "this" and
 # "these" both reduce to Ts — so the shortest spelling wins, which picks the
 # base form over its inflections, and alphabetical order breaks the remaining
 # ties so the result does not depend on set iteration order.
+#
+# Base forms are inserted first, in their own pass. Interleaving them let a
+# generated form claim a key a real word needed: *memorying* took mrng and
+# मॉर्निंग stopped being *morning*.
 _ENGLISH_BY_KEY: dict[str, str] = {}
-for _word in sorted(ENGLISH_LOANWORDS, key=lambda w: (len(w), w)):
-    _ENGLISH_BY_KEY.setdefault(phonetic_key(_word), _word)
+_ORDER = sorted(ENGLISH_LOANWORDS, key=lambda w: (len(w), w))
+
+for _base in _ORDER:
+    _ENGLISH_BY_KEY.setdefault(phonetic_key(_base), _base)
+
+for _base in _ORDER:
+    for _form in _inflections(_base):
+        _ENGLISH_BY_KEY.setdefault(phonetic_key(_form), _form)
 
 # Short borrowings, spelled out. A two-consonant key is far too ambiguous to
 # trust — कान/can, बीस/bus, सिर/sure and फल/file all collide — so the fuzzy
@@ -285,6 +340,10 @@ DEVANAGARI_ENGLISH = {
     # English spellings too irregular for the phonetic path to reach:
     # "schedule" hides a /sk/ behind sch, and पुलिस matched *please*.
     "स्लो": "slow", "फास्ट": "fast", "डाउन": "down", "अप": "up",
+    # Hindi writes the /z/ of "result" as ज, which the skeleton reads as j and
+    # never meets the s of the English spelling.
+    "रिजल्ट": "result", "रिज़ल्ट": "result", "यूजर": "user", "यूज़र": "user",
+    "बिजनेस": "business", "डिजाइन": "design", "डिज़ाइन": "design",
     "शेड्यूल": "schedule", "पुलिस": "police", "डॉक्टर": "doctor",
     "स्कूल": "school", "कॉलेज": "college", "साइंस": "science",
 }
@@ -378,10 +437,14 @@ def segment(text: str) -> list[dict]:
     return runs
 
 
+def borrowing_count(text: str) -> int:
+    """How many word tokens look like English written in Devanagari."""
+    return sum(1 for t in text.split() if t and english_in_devanagari(t) is not None)
+
+
 def borrowing_share(text: str) -> float:
     """Share of word tokens that look like English written in Devanagari."""
     tokens = [t for t in text.split() if t]
     if not tokens:
         return 0.0
-    hits = sum(1 for t in tokens if english_in_devanagari(t) is not None)
-    return hits / len(tokens)
+    return borrowing_count(text) / len(tokens)
