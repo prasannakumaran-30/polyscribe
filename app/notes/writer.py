@@ -44,9 +44,11 @@ The transcript came from live speech recognition in an Indian classroom, so:
   fragments. Infer what was meant; do not copy errors into the notes.
 
 Write the notes in English. Keep technical terms, formulas and names exactly as
-the lecturer meant them. Only include what was actually taught; do not add
-material that is not in the transcript. If the transcript is too short or too
-garbled to make notes from, say so in the summary and keep the notes brief.
+the lecturer meant them. Only include what was actually taught. Do not add
+facts, properties or examples the lecturer did not mention, even if they are
+true. Write formulas as plain text, like O(n^2) or O(n log n), never as LaTeX.
+If the transcript is too short or too garbled to make notes from, say so in
+the summary and keep the notes brief.
 
 Reply with a single JSON object and nothing else, with these keys:
   "title":     a short title for the lecture, at most 10 words
