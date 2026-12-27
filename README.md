@@ -2,6 +2,8 @@
 
 Real-time speech to text for people who do not speak one language at a time.
 
+▶️ **[Watch the 30-second intro](docs/polyscribe-intro.mp4)**
+
 A sentence like *"मुझे कल morning एक meeting schedule करनी है"* is ordinary in
 an Indian office and awkward for most transcription systems, which pick one
 language and transliterate the rest. PolyScribe transcribes it live, stores it
