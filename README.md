@@ -8,11 +8,11 @@ language and transliterate the rest. PolyScribe transcribes it live, stores it
 in Postgres, and shows the mixing: Devanagari renders warm, Latin renders cool,
 so a code-mixed line is visible as one at a glance.
 
-Built for the Procucev Full Stack Generative AI Engineer assignment.
+A lecture assistant for Indian classrooms: live code-mixed transcription and AI study notes.
 
 | | |
 |---|---|
-| **Live demo** | _add the deployed URL here_ |
+| **Live demo** |https://polyscribe-4t05.onrender.com/|
 | **Stack** | Python 3.13, FastAPI, SQLAlchemy 2, Postgres, vanilla JS |
 | **Tests** | 398, `pytest` |
 
