@@ -14,7 +14,7 @@ Built for the Procucev Full Stack Generative AI Engineer assignment.
 |---|---|
 | **Live demo** | _add the deployed URL here_ |
 | **Stack** | Python 3.13, FastAPI, SQLAlchemy 2, Postgres, vanilla JS |
-| **Tests** | 398, `pytest` |
+| **Tests** | 429, `pytest` |
 
 ---
 
@@ -28,6 +28,9 @@ Built for the Procucev Full Stack Generative AI Engineer assignment.
   the recording sitting it came from.
 - **Full CRUD.** Search, filter, sort and page the history; edit a line in
   place; delete a line or a whole sitting.
+- **Lecture notes.** Turn any recording into study notes: a title, a short
+  summary, key terms and Markdown notes organised by topic, written by an LLM
+  that is told to expect code-mixed, imperfectly recognised speech.
 - **Two interchangeable engines.** Recognition in the browser, or a self-hosted
   Whisper model. Same socket protocol, chosen with one environment variable.
 
@@ -54,6 +57,31 @@ Tests:
 ```bash
 pytest
 ```
+
+## Lecture notes
+
+Every recording sitting appears in the **Lecture notes** panel. *Make notes*
+sends the whole sitting, in spoken order, to an LLM and stores what comes back
+in a `lecture_notes` table, one row per sitting. Running it again replaces the
+notes, and the panel marks notes as out of date once the sitting changes.
+
+The model is reached over the OpenAI-compatible chat API, so the provider is
+three environment variables. Groq's free tier is the default:
+
+```bash
+LLM_API_KEY=gsk_...                                # https://console.groq.com/keys
+LLM_BASE_URL=https://api.groq.com/openai/v1        # or OpenAI, Ollama, ...
+LLM_MODEL=llama-3.3-70b-versatile
+```
+
+With no key set the feature switches itself off and the buttons are hidden.
+
+| Endpoint | |
+|---|---|
+| `GET /api/sessions` | recent sittings, with whether each has notes |
+| `POST /api/sessions/{id}/notes` | write (or rewrite) notes for a sitting |
+| `GET /api/sessions/{id}/notes` | read them |
+| `DELETE /api/sessions/{id}/notes` | delete the notes, keep the transcript |
 
 ## The two engines
 

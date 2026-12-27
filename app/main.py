@@ -28,7 +28,8 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 async def lifespan(app: FastAPI):
     settings = get_settings()
 
-    # create_all is enough for a single-table schema. A project that expects the
+    # create_all is enough for a two-table schema, and it adds the notes table to
+    # an existing database on the next start. A project that expects the
     # schema to change over time would want Alembic instead; the tradeoff is
     # noted in the README rather than pretended away.
     Base.metadata.create_all(bind=engine)

@@ -40,6 +40,18 @@
     specimen: el("specimen"),
     specimenLabel: el("specimen-label"),
     rowTemplate: el("row-template"),
+    sittings: el("sittings"),
+    sittingsEmpty: el("sittings-empty"),
+    sittingTemplate: el("sitting-template"),
+    notesHint: el("notes-hint"),
+    reader: el("reader"),
+    readerTitle: el("reader-title"),
+    readerMeta: el("reader-meta"),
+    readerSummary: el("reader-summary"),
+    readerTerms: el("reader-terms"),
+    readerBody: el("reader-body"),
+    readerCopy: el("reader-copy"),
+    readerClose: el("reader-close"),
   };
 
   // ────────────────────────────── script colour ───────────────────────────
@@ -631,6 +643,7 @@
       ui.language.disabled = false;
       if (this.engine) setEngine("ready", `${this.engine.backend} engine ready`);
       history.refresh();
+      notes.refresh();
     },
   };
 
@@ -822,6 +835,7 @@
           const response = await fetch(`/api/transcripts/${item.id}`, { method: "DELETE" });
           if (!response.ok && response.status !== 404) throw new Error("delete failed");
           await this.refresh();
+          notes.refresh();
         } catch (error) {
           notify("Could not delete that transcript. It is still in the list.");
           node.dataset.pending = "false";
@@ -849,6 +863,197 @@
   function describeRow(item) {
     const label = SCRIPT_NAMES[item.language] || item.language;
     return item.locale ? `${label}, heard as ${item.locale}` : label;
+  }
+
+  // ───────────────────────────── lecture notes ────────────────────────────
+  // Each recording sitting can be sent to the server, which asks an LLM for
+  // study notes and stores them. The list shows every sitting; the reader
+  // shows one set of notes at a time.
+
+  const notes = {
+    enabled: false,
+    open: null,
+
+    async refresh() {
+      let body;
+      try {
+        const response = await fetch("/api/sessions?limit=20");
+        if (!response.ok) throw new Error("sessions failed");
+        body = await response.json();
+      } catch (error) {
+        return; // the history panel already reports a server that is down
+      }
+      this.enabled = body.notes_enabled;
+      ui.notesHint.textContent = this.enabled
+        ? "Each recording can be turned into study notes: a summary, key terms and headings."
+        : "Notes are off on this server. Set LLM_API_KEY to turn them on.";
+
+      ui.sittings.replaceChildren(...body.items.map((item) => this.sitting(item)));
+      ui.sittingsEmpty.hidden = body.items.length > 0;
+    },
+
+    sitting(item) {
+      const node = ui.sittingTemplate.content.firstElementChild.cloneNode(true);
+      node.dataset.session = item.session_id;
+
+      node.querySelector(".sitting-title").textContent =
+        item.notes_title || (item.preview ? `“${item.preview}”` : "Untitled recording");
+
+      const time = node.querySelector("time");
+      time.dateTime = item.started_at;
+      time.textContent = new Date(item.started_at).toLocaleString(undefined, {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      node.querySelector(".sitting-size").textContent =
+        `${item.lines} ${item.lines === 1 ? "line" : "lines"}, ${item.words} words`;
+
+      const state = node.querySelector(".sitting-state");
+      if (item.notes_stale) state.textContent = "notes out of date";
+      else if (item.has_notes) state.textContent = "notes ready";
+
+      const make = node.querySelector(".act-make");
+      const view = node.querySelector(".act-view");
+      make.textContent = item.has_notes ? "Redo notes" : "Make notes";
+      make.hidden = !this.enabled;
+      view.hidden = !item.has_notes;
+
+      make.addEventListener("click", () => this.make(item.session_id, node, make));
+      view.addEventListener("click", () => this.show(item.session_id));
+      return node;
+    },
+
+    async make(sessionId, node, button) {
+      const label = button.textContent;
+      button.textContent = "Writing notes…";
+      node.dataset.pending = "true";
+      try {
+        const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/notes`, {
+          method: "POST",
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.detail || "Could not write notes for that recording.");
+        this.render(body);
+        await this.refresh();
+      } catch (error) {
+        notify(error.message);
+        button.textContent = label;
+        node.dataset.pending = "false";
+      }
+    },
+
+    async show(sessionId) {
+      try {
+        const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/notes`);
+        if (!response.ok) throw new Error("missing");
+        this.render(await response.json());
+      } catch (error) {
+        notify("Could not open those notes. They may have been deleted.");
+      }
+    },
+
+    render(note) {
+      this.open = note;
+      ui.readerTitle.textContent = note.title;
+      ui.readerMeta.textContent =
+        `Written by ${note.model} from ${note.source_lines} lines, ` +
+        new Date(note.updated_at).toLocaleString(undefined, {
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+      ui.readerSummary.textContent = note.summary;
+      ui.readerTerms.replaceChildren(
+        ...note.key_terms.map((term) => {
+          const li = document.createElement("li");
+          li.textContent = term;
+          return li;
+        })
+      );
+      ui.readerBody.replaceChildren(renderMarkdown(note.notes));
+      ui.reader.hidden = false;
+      ui.reader.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+
+    asText(note) {
+      const terms = note.key_terms.length ? `\n\nKey terms: ${note.key_terms.join(", ")}` : "";
+      return `# ${note.title}\n\n${note.summary}${terms}\n\n${note.notes}\n`;
+    },
+  };
+
+  ui.readerClose.addEventListener("click", () => {
+    ui.reader.hidden = true;
+    notes.open = null;
+  });
+
+  ui.readerCopy.addEventListener("click", async () => {
+    if (!notes.open) return;
+    try {
+      await navigator.clipboard.writeText(notes.asText(notes.open));
+      ui.readerCopy.textContent = "Copied";
+      setTimeout(() => (ui.readerCopy.textContent = "Copy"), 1500);
+    } catch (error) {
+      notify("The browser would not allow copying. Select the notes and copy them by hand.");
+    }
+  });
+
+  /**
+   * A small Markdown renderer for the shapes the model is asked for: headings,
+   * bullet and numbered lists, paragraphs, **bold** and `code`. Everything is
+   * built with textContent, never innerHTML, so a model reply can never inject
+   * markup into the page.
+   */
+  function renderMarkdown(source) {
+    const root = document.createDocumentFragment();
+    let list = null;
+
+    const inline = (parent, text) => {
+      const pattern = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+      let last = 0;
+      for (const match of text.matchAll(pattern)) {
+        if (match.index > last) parent.append(text.slice(last, match.index));
+        const token = match[0];
+        const node = document.createElement(token.startsWith("**") ? "strong" : "code");
+        node.textContent = token.startsWith("**") ? token.slice(2, -2) : token.slice(1, -1);
+        parent.append(node);
+        last = match.index + token.length;
+      }
+      if (last < text.length) parent.append(text.slice(last));
+    };
+
+    for (const raw of source.split("\n")) {
+      const line = raw.trimEnd();
+      const heading = line.match(/^(#{1,4})\s+(.*)$/);
+      const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+      const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+
+      if (bullet || numbered) {
+        const tag = bullet ? "UL" : "OL";
+        if (!list || list.tagName !== tag) {
+          list = document.createElement(tag.toLowerCase());
+          root.append(list);
+        }
+        const li = document.createElement("li");
+        inline(li, (bullet || numbered)[1]);
+        list.append(li);
+        continue;
+      }
+      list = null;
+      if (!line.trim()) continue;
+      if (heading) {
+        const h = document.createElement(heading[1].length <= 2 ? "h5" : "h6");
+        inline(h, heading[2]);
+        root.append(h);
+      } else {
+        const p = document.createElement("p");
+        inline(p, line);
+        root.append(p);
+      }
+    }
+    return root;
   }
 
   // ─────────────────────────────── specimen ───────────────────────────────
@@ -998,6 +1203,7 @@
   (async () => {
     meter.clear();
     history.refresh();
+    notes.refresh();
     runSpecimen();
 
     try {
@@ -1019,5 +1225,5 @@
 
   // A console handle: useful for checking how a sentence paints without
   // needing a microphone.
-  window.polyscribe = { live, history, paint, recorder };
+  window.polyscribe = { live, history, notes, paint, recorder };
 })();
