@@ -29,3 +29,8 @@ services:
       # access is needed. Narrow this further if you front it with another host.
       - key: CORS_ORIGINS
         value: "*"
+
+      # Lecture notes. Paste a Groq key (https://console.groq.com/keys) in the
+      # Render dashboard; leave it unset and the notes feature stays off.
+      - key: LLM_API_KEY
+        sync: false

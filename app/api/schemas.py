@@ -170,3 +170,55 @@ class TextAnalysis(BaseModel):
         description="Share of words that look like English written in Devanagari."
     )
     segments: list[TextRun]
+
+
+def _aware(value: datetime) -> datetime:
+    """Same fix as ``TranscriptRead.always_aware``: SQLite hands back naive
+    UTC timestamps, which a browser would read as local time."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+class SessionSummary(BaseModel):
+    """One recording sitting as the notes panel lists it."""
+
+    session_id: str
+    started_at: datetime
+    ended_at: datetime
+    lines: int
+    words: int
+    preview: str = Field(description="The opening of the first line, for recognising the sitting.")
+    has_notes: bool
+    notes_title: str | None = None
+    notes_stale: bool = Field(
+        default=False,
+        description="True when lines were added or removed after the notes were written.",
+    )
+
+    @field_validator("started_at", "ended_at")
+    @classmethod
+    def always_aware(cls, value: datetime) -> datetime:
+        return _aware(value)
+
+
+class SessionList(BaseModel):
+    items: list[SessionSummary]
+    notes_enabled: bool
+
+
+class LectureNoteRead(BaseModel):
+    session_id: str
+    title: str
+    summary: str
+    notes: str
+    key_terms: list[str]
+    model: str
+    source_lines: int
+    created_at: datetime
+    updated_at: datetime
+
+    @field_validator("created_at", "updated_at")
+    @classmethod
+    def always_aware(cls, value: datetime) -> datetime:
+        return _aware(value)

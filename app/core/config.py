@@ -50,6 +50,20 @@ class Settings(BaseSettings):
     # Longest single transcript the API will accept, in characters.
     max_transcript_chars: int = 20000
 
+    # Lecture notes. Any OpenAI-compatible chat endpoint works: Groq's free tier
+    # is the default because it is fast and needs no card, but OpenAI, Gemini's
+    # compatibility endpoint, or a local Ollama are one variable away. With no
+    # key set the notes feature reports itself as off instead of failing.
+    llm_api_key: str = ""
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    llm_model: str = "llama-3.3-70b-versatile"
+    llm_timeout_seconds: float = 60.0
+
+    # Longest transcript, in characters, sent to the model in one go. A
+    # one-hour lecture is roughly 50k characters; anything longer is trimmed
+    # from the middle so the opening and the wrap-up both survive.
+    notes_max_input_chars: int = 60000
+
     # Comma-separated list, or "*" for any origin.
     cors_origins: str = "*"
 
@@ -74,6 +88,10 @@ class Settings(BaseSettings):
         if self.cors_origins.strip() == "*":
             return ["*"]
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def notes_enabled(self) -> bool:
+        return bool(self.llm_api_key.strip())
 
     @property
     def is_sqlite(self) -> bool:

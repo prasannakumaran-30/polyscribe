@@ -187,6 +187,30 @@
       <button type="button" id="next" class="pager-btn">Next</button>
     </div>
   </div>
+
+  <div class="notes" id="notes">
+    <div class="history-head">
+      <h3>Lecture notes</h3>
+      <p class="notes-hint" id="notes-hint">Each recording can be turned into study notes: a summary, key terms and headings.</p>
+    </div>
+
+    <ul class="sittings" id="sittings"></ul>
+    <p class="empty" id="sittings-empty" hidden>Record a lecture and it shows up here, ready to turn into notes.</p>
+
+    <article class="reader" id="reader" hidden>
+      <div class="reader-head">
+        <h4 class="reader-title" id="reader-title"></h4>
+        <div class="row-actions">
+          <button type="button" class="act" id="reader-copy">Copy</button>
+          <button type="button" class="act" id="reader-close">Close</button>
+        </div>
+      </div>
+      <p class="reader-meta" id="reader-meta"></p>
+      <p class="reader-summary" id="reader-summary"></p>
+      <ul class="terms" id="reader-terms"></ul>
+      <div class="reader-body" id="reader-body"></div>
+    </article>
+  </div>
 </section>
 
 <!-- ───────────────────────────── numbers ────────────────────────────── -->
@@ -311,6 +335,19 @@
       <button type="button" class="act act-save" hidden>Save changes</button>
       <button type="button" class="act act-cancel" hidden>Cancel</button>
       <button type="button" class="act act-delete">Delete</button>
+    </div>
+  </li>
+</template>
+
+<template id="sitting-template">
+  <li class="sitting">
+    <div class="row-body">
+      <p class="sitting-title"></p>
+      <p class="row-meta"><time></time><span class="sitting-size"></span><span class="sitting-state"></span></p>
+    </div>
+    <div class="row-actions">
+      <button type="button" class="act act-save act-make">Make notes</button>
+      <button type="button" class="act act-view" hidden>View notes</button>
     </div>
   </li>
 </template>

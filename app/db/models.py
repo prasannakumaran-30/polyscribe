@@ -77,3 +77,49 @@ class Transcript(Base):
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         preview = self.text[:30] + "..." if len(self.text) > 30 else self.text
         return f"<Transcript id={self.id} lang={self.language} text={preview!r}>"
+
+
+class LectureNote(Base):
+    """Study notes written by an LLM from one recording sitting.
+
+    One row per session: generating again replaces the notes rather than
+    piling up versions, because a student wants the current notes for a
+    lecture, not a history of drafts. Linked to transcripts by ``session_id``
+    rather than a foreign key, since transcripts are grouped by that string
+    and there is no sessions table to point at.
+    """
+
+    __tablename__ = "lecture_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Markdown, so headings and bullet lists survive storage and render as-is.
+    notes: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Stored as a JSON array in a text column so the same schema works on
+    # SQLite and Postgres without a dialect-specific type.
+    key_terms: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+
+    # Which model wrote this, so notes from a weaker model can be told apart.
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+
+    # How many transcript lines went in. If the session grows afterwards, the
+    # dashboard can tell the notes are out of date.
+    source_lines: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utcnow,
+        onupdate=utcnow,
+        server_default=func.now(),
+    )
+
+    __table_args__ = (Index("ix_lecture_notes_created_at", "created_at"),)

@@ -5,6 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas import (
     EngineInfo,
+    LectureNoteRead,
+    SessionList,
+    SessionSummary,
     TextAnalysis,
     TextRun,
     TranscriptCreate,
@@ -16,6 +19,7 @@ from app.api.schemas import (
 from app.core.config import Settings, get_settings
 from app.db import crud
 from app.db.session import get_db
+from app.notes.writer import NotesError, write_notes
 
 router = APIRouter(prefix="/api")
 
@@ -150,3 +154,87 @@ def delete_session(session_id: str, db: Session = Depends(get_db)) -> dict:
     if deleted == 0:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session not found")
     return {"session_id": session_id, "deleted": deleted}
+
+
+# ─────────────────────────────── lecture notes ──────────────────────────────
+
+
+@router.get("/sessions", response_model=SessionList, tags=["notes"])
+def list_sessions(
+    db: Session = Depends(get_db),
+    limit: int = Query(20, ge=1, le=100),
+    settings: Settings = Depends(get_settings),
+) -> SessionList:
+    """Recent recording sittings, each marked with whether it has notes.
+
+    ``notes_enabled`` lets the page hide the notes buttons on a server with no
+    model configured, instead of offering something that will only fail.
+    """
+    return SessionList(
+        items=[SessionSummary(**s) for s in crud.list_sessions(db, limit=limit)],
+        notes_enabled=settings.notes_enabled,
+    )
+
+
+@router.get("/sessions/{session_id}/notes", response_model=LectureNoteRead, tags=["notes"])
+def get_notes(session_id: str, db: Session = Depends(get_db)) -> LectureNoteRead:
+    row = crud.get_note(db, session_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no notes for this session")
+    return LectureNoteRead(**crud.note_as_dict(row))
+
+
+@router.post("/sessions/{session_id}/notes", response_model=LectureNoteRead, tags=["notes"])
+def make_notes(
+    session_id: str,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> LectureNoteRead:
+    """Write study notes for a sitting, replacing any earlier notes for it.
+
+    A plain ``def`` on purpose: the model call blocks for several seconds, and
+    FastAPI runs sync endpoints in a worker thread, so it does not hold up the
+    event loop that the live transcription socket runs on.
+    """
+    if not settings.notes_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Notes are turned off: set LLM_API_KEY on the server to enable them.",
+        )
+
+    text, lines = crud.session_transcript(db, session_id)
+    if lines == 0:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session not found")
+    if len(text.split()) < 20:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="This recording is too short to make notes from. Record at least a few sentences.",
+        )
+
+    try:
+        written = write_notes(text, settings)
+    except NotesError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+    row = crud.save_note(
+        db,
+        session_id=session_id,
+        title=written.title,
+        summary=written.summary,
+        notes=written.notes,
+        key_terms=written.key_terms,
+        model=written.model,
+        source_lines=lines,
+    )
+    return LectureNoteRead(**crud.note_as_dict(row))
+
+
+@router.delete(
+    "/sessions/{session_id}/notes",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["notes"],
+)
+def delete_notes(session_id: str, db: Session = Depends(get_db)) -> Response:
+    if not crud.delete_note(db, session_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no notes for this session")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

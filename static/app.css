@@ -681,6 +681,52 @@ main { width: 100%; padding: var(--inset); overflow-x: clip; }
 }
 .pager-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
+/* ───────────────────────────── lecture notes ──────────────────────────── */
+
+.notes { margin-top: 3rem; }
+.notes-hint { color: var(--body); font-size: 0.875rem; max-width: 48ch; margin: 0; }
+
+.sittings { list-style: none; margin: 1rem 0 0; padding: 0; }
+.sitting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--hairline);
+}
+.sitting-title { margin: 0 0 0.25rem; font-weight: 500; }
+.sitting-state:not(:empty) { color: var(--latin); }
+.sitting[data-pending="true"] { opacity: 0.6; pointer-events: none; }
+
+.reader {
+  margin-top: 1.5rem;
+  background: var(--surface);
+  border-radius: var(--r-card);
+  padding: 1.5rem;
+}
+@media (min-width: 640px) { .reader { padding: 2rem 2.5rem; } }
+.reader-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.reader-title { font-family: var(--display); font-size: 1.6rem; line-height: 1.2; margin: 0; }
+.reader-meta { color: var(--faint); font-size: 0.75rem; margin: 0.4rem 0 1rem; }
+.reader-summary { font-size: 1.05rem; line-height: 1.6; max-width: 65ch; }
+
+.terms { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0; margin: 1rem 0 1.5rem; }
+.terms li {
+  font-size: 0.75rem;
+  border: 1px solid var(--hairline);
+  background: var(--page);
+  border-radius: var(--r-pill);
+  padding: 0.2rem 0.7rem;
+}
+
+.reader-body { max-width: 70ch; line-height: 1.6; }
+.reader-body h5 { font-size: 1.05rem; margin: 1.5rem 0 0.4rem; }
+.reader-body h6 { font-size: 0.95rem; margin: 1.2rem 0 0.3rem; }
+.reader-body ul, .reader-body ol { padding-left: 1.25rem; margin: 0.3rem 0 0.8rem; }
+.reader-body li { margin: 0.2rem 0; }
+.reader-body code { font-size: 0.9em; background: var(--page); padding: 0.05rem 0.3rem; border-radius: 0.3rem; }
+
 /* ──────────────────────────────── numbers ────────────────────────────── */
 
 .numbers {
